@@ -197,22 +197,22 @@ bool getFileLocation ( const std::string filename, std::string& outpath )
     return result;
 }
 
-unsigned long getFileSize ( const std::string filename )
+xlong getFileSize ( const std::string filename )
 {
     char instr[2048];
     strncpy_sc (instr, filename.c_str(), 2048) ;
     FILE* fp;
     fp = fopen ( instr, "rb");
     if ( fp==0x0 ) return 0;
-    fseek ( fp, 0, SEEK_END );
-    unsigned long fsize = ftell ( fp );
+    fseek64 ( fp, 0, SEEK_END );
+    xlong fsize = ftell64 ( fp );
     fclose ( fp );
 
     return fsize;
 }
-unsigned long getFilePos ( FILE* fp )
+xlong getFilePos ( FILE* fp )
 {
-    return ftell ( fp );
+    return ftell64 ( fp );
 }
 
 void getFileParts(std::string fname, std::string& path, std::string& name, std::string& ext)

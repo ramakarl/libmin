@@ -86,6 +86,7 @@
 		void				expand ( int s );
 		char*				serialize ();
 		void				deserialize ( char* buf, int len );		
+		void				deserialize (FILE* fp, int serial_len);
 		void				rescope ( const char* scope )		{ memcpy ( mScope, scope, 4 ); mScope[4]='\0'; }
 		//int				getEventLenOffs ()			{ return int((char*) &mDataLen - (char*) &mTarget); }
 		char*				getData ()					{ return mData; }
@@ -169,6 +170,7 @@
 		timeStamp_t		mTimeStamp;		// Event time stamp			32+ 16	8
 		//																									56      24 bytes		// <-- offsetHeader (!)
 		// Data payload is pre-pended with serialized members
+		// !! DATA IS ELSEWHERE IN MEMORY. THIS ALLOWS EVENT TO BE MOVED WHILE DATA PTR IS UNCHANGED !!
 		char*					mData;				// Data payload (elsewhere in memory)
 
 		// Non-serialized members

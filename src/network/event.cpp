@@ -632,6 +632,7 @@ void Event::deserialize (char* buf, int serial_len )
 
 	// Transfer payload into mData pointer
 	// mData is allocated with extra header space for serialization. See: new_event_data
+	if (mData==0x0) { printf ("ERROR: Event has no data ptr.\n"); exit(-111); }
 	memcpy ( mData - hsz, buf, serial_len );
 
 	// Transfer serialized header into Event pointer (not the same as mData pointer)
@@ -642,6 +643,34 @@ void Event::deserialize (char* buf, int serial_len )
 	mPos =		mData + mDataLen;
 
 	mCID = cid;			// restore cid
+}
+
+// deserialize - directly from a file
+void Event::deserialize (FILE* fp, int serial_len)
+{
+    int cid = mCID;  // save cid
+
+    // Serialized header size
+    const int hsz = Event::staticSerializedHeaderSize();
+
+    // Check data pointer
+    if (mData == 0x0) { printf("ERROR: Event has no data ptr.\n"); exit(-111); }
+
+    // Read serialized header directly into Event
+    if (fread( (char*) this + Event::staticOffsetLenInfo(), 1, hsz, fp) != (size_t) hsz) {
+        printf("ERROR: Failed to read serialized event header.\n"); exit(-112);        
+    }
+
+    // Read payload directly into mData's allocated header space
+    if (fread( mData, 1, serial_len - hsz, fp) != (size_t) (serial_len - hsz)) {
+        printf("ERROR: Failed to read event payload.\n"); exit(-113);
+    }
+
+    // Update payload length and read/write position
+    mDataLen = serial_len - hsz;
+    mPos = mData + mDataLen;
+
+    mCID = cid;  // restore cid
 }
 
 void Event::setTime ( unsigned long t )
