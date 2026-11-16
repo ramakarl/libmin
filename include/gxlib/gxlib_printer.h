@@ -26,16 +26,20 @@
       void  Setup ( float width, float height, int ppi, RenderFunc func, void* context );
       void  SetRenderFunc(RenderFunc func, void* context) { m_renderFunc = func; m_context = context; }
       bool  Create ( int w, int h );
+      void  Destroy ();
       Vec4F TileView ( int x, int y );
+      
+      // msaa
+      bool  CreateMSAA (int w, int h);
+      void  ResolveMSAA ();
+      void  DestroyMSAA ();
 
+      // out-of-core TIF
       void  CreateTIF ( std::string fname, int xres, int yres );
       void  WriteToTIF ( ImageX& img, int x, int y );
       void  CloseTIF ();
 
       bool  Print ( Vec4F fullview );
-
-      void  Destroy ();
-
      
       RenderTarget  m_target;
 
@@ -43,9 +47,14 @@
 
       void*         m_context;
 
+      // MSAA targets
       int           m_fbo;
+      int           m_fbo_resolve;
       int           m_color;
+      int           m_color_resolve;
       int           m_depth;
+
+      int           m_samples;
 
       std::string   m_fname;
       FILE*         m_tif;
