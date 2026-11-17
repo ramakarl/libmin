@@ -16,7 +16,7 @@ glib::gxLib    glib::gx;
 TimeX basetime;
 
 // 2D Interface
-bool glib::init2D ( const char* fontName )
+bool glib::init2D ( std::string fontName )
 {
 	gx.m_curr_set = 0;
 	gx.m_curr_type = 'x';
@@ -70,8 +70,8 @@ bool glib::init2D ( const char* fontName )
 	#endif
   
 	// load font image
-	if (!gx.loadFont ( fontName )) {
-		printf ("ERROR: Unable to load font. Aborting.\n");
+	if (!setTextFont ( fontName )) {
+		printf ("ERROR: Unable to load default font. Aborting.\n");
 		exit(-7);
 		return false;
 	}
@@ -437,32 +437,27 @@ void glib::drawImg(int glid, Vec2F a, Vec2F b, Vec4F clr)
 // - If you want to render at world size, use setTextSz ( hgt_world ) -- no conversion needed
 // - If you want to render at point size, use setTextPnts ( hgt_pnt ) -- does above conversion
 // - When rendering to screen, there is no world. The last term in eqn (pnt_per_world) is 1.
-// 
-// Common devices:
-//   Mobile (Galaxy S10)      = 7.154 pix_per_pnt
-//   Desktop (Philips 4K 27") = 1.792 pix_per_pnt
 //
-
-float glib::getPntToWorld ()
+ 
+float glib::getPntToWorld (RenderTarget& rt )
 {
-	gxSet* s = gx.getCurrSet(); if (s==0) return 1;
+	//gxSet* s = gx.getCurrSet(); if (s==0) return 1;
+	float dr = (rt.region.w - rt.region.y);
+	if (dr == 0 ) { dbgprintf ("ERROR: Must set gx device region.\n"); exit(-77);	}
 
-	float dr = (s->region.w - s->region.y);
-	if (dr == 0 ) {
-		dbgprintf ("ERROR: Must set gx device region.\n");
-		exit(-77);
-	}
+	float worldPerPix = fabs( (rt.view.w - rt.view.y) / dr );
+	float pixPerPnt = (rt.printing ? float(rt.ppi)/72.0f : gx.m_PixPerPnt);
 
   // pnt_to_world = point factor --> pixels --> world
   //  (actual measure of pnt_to_world is in: units/pixels)
-	return (gx.m_BasePnt/10.0) * gx.m_PixPerPnt * fabs((s->view.w - s->view.y) / dr);
+	return (gx.m_BasePnt/10.0) * pixPerPnt * worldPerPix;
 }
-Vec2F glib::getPixToWorld ()
-{
-	gxSet* s = gx.getCurrSet(); if (s==0) return Vec2F(1,1);
 
-	return Vec2F( fabs( (s->view.z - s->view.x)/(s->region.z - s->region.x) ),
-								fabs( (s->view.w - s->view.y)/(s->region.w - s->region.y) ) );
+Vec2F glib::getPixToWorld (RenderTarget& rt )
+{	
+	// pixels --> world
+	return Vec2F( fabs( (rt.view.z - rt.view.x)/(rt.region.z - rt.region.x) ),
+								fabs( (rt.view.w - rt.view.y)/(rt.region.w - rt.region.y) ) );
 
 }
 Vec4F glib::getView()			{ return gx.m_sets[gx.m_curr_set].view; }
@@ -477,6 +472,7 @@ void glib::setTextDevice (float pix_per_pnt, float base_pnt)
 	gx.m_BasePnt = base_pnt;
 }
 
+
 // set desired font hgt in world units
 //
 void glib::setTextSz (float hgt_world, float kern)
@@ -485,27 +481,30 @@ void glib::setTextSz (float hgt_world, float kern)
 	gx.m_text_kern = kern;
 }
 
-void glib::setTextPnts (float hgt_pnts, float kern )
+void glib::setTextPnts (float hgt_pnts, float kern, float pntToWorld )
 {
-	gx.m_text_hgt = hgt_pnts * getPntToWorld();	
-	gx.m_text_kern = kern * getPntToWorld();
+	gx.m_text_hgt = hgt_pnts * pntToWorld;	
+	gx.m_text_kern = kern * pntToWorld;
 }
 
 void glib::drawText ( Vec2F a, std::string msg, Vec4F clr )
 {
+	gxFont* font = gx.getCurrFont();	
+
 	int len = (int) msg.size();
 	if ( len == 0 ) return;                     // no message to print
-  if ( gx.m_font_img.isEmpty() ) return;      // no fonts. need _REQUIRE_IMAGE enabled
-  if ( gx.m_font_img.getGLID() == -1) {
+	if ( font == 0x0 ) return;
+	if ( font->font_img == 0x0) return;
+  if ( font->font_img->isEmpty() ) return;      // no fonts. need _REQUIRE_IMAGE enabled
+  if ( font->font_img->getGLID() == -1) {
     printf("ERROR: Font texture is not on GPU.\n"); 
     exit(-7);
   }
-	int glid = gx.m_font_img.getGLID();
+	int glid = font->font_img->getGLID();
 
 	gxVert* v = gx.allocImg2D ( len*6, PRIM_TRI, glid );
 
-	// get current font
-	gxFont& font = gx.getCurrFont ();		
+	// get current font	
 	float lX = a.x;
 	float lY = a.y;	
 	char ch;
@@ -516,10 +515,10 @@ void glib::drawText ( Vec2F a, std::string msg, Vec4F clr )
   // - text_hgt  = already contains point -> pixel -> world conversions
 	// - fontSz    = converts from font bitmap pixel to world units = text_hgt / font.ascent;
   
-	float fontSz = gx.m_text_hgt / font.ascent;			
+	float fontSz = gx.m_text_hgt / font->ascent;			
 	float text_aspect = gx.getTextAspect();
 	float yscal = (gx.m_View.w-gx.m_View.y < 0) ? -1 : 1;				// handle screen space views (inverted y)
-	float ascent = (yscal<0) ? 0 : font.ascent;
+	float ascent = (yscal<0) ? 0 : font->ascent;
 
 	lY -= gx.m_text_hgt * yscal;
 
@@ -535,7 +534,7 @@ void glib::drawText ( Vec2F a, std::string msg, Vec4F clr )
 		} else if ( ch >= 0 && ch <= 128 ) {
 
 			// printable character
-			gxGlyph& gly = font.glyphs[ ch ];
+			gxGlyph& gly = font->glyphs[ ch ];
 			float pX = lX + gly.offX * fontSz * text_aspect;
 			float pY = lY + (ascent - yscal*gly.offY) * fontSz;
 			float pW = gly.width * fontSz * text_aspect;
@@ -581,10 +580,10 @@ Vec4F glib::getTextDim ( char mode, float hgt, std::string msg )
 		hgt *= dev_to_pnt;
 	}	
 	// get current font
-	gxFont& font = gx.getCurrFont();
-	if (font.ascent == 0)	return Vec4F(0, 0, 0, 0);		// we don't have a font yet
+	gxFont* font = gx.getCurrFont();
+	if (font==0x0) return Vec4F(0, 0, 0, 0);		// we don't have a font yet	
 
-	float fontSz = hgt / font.ascent;								// font to world scale
+	float fontSz = hgt / font->ascent;								// font to world scale
 	// note: this is a placeholder - need to find proper place to compute and cache
 	float text_aspect = fabs((gx.m_Region.w-gx.m_Region.y)/(gx.m_Region.z-gx.m_Region.x)) * fabs((gx.m_View.z-gx.m_View.x)/(gx.m_View.w-gx.m_View.y));
 	
@@ -597,7 +596,7 @@ Vec4F glib::getTextDim ( char mode, float hgt, std::string msg )
 		if (ch == '\n') {
 			lX = 0; ln++;
 		}	else if (ch >= 0 && ch <= 128) {			
-			lX += (font.glyphs[ch].advance + gx.m_text_kern) * fontSz * text_aspect;
+			lX += (font->glyphs[ch].advance + gx.m_text_kern) * fontSz * text_aspect;
 			if (lX > xmax) xmax = lX;
 		} else if (ch=='\0') {
 			break;
@@ -880,14 +879,18 @@ void glib::drawCube3D (Vec3F p, Vec3F q, Vec4F clr )
 
 void glib::drawText3D ( Vec3F a, float sz, char* msg, Vec4F clr )
 {
-	int len = (int) strlen ( msg );
-	if ( len == 0 ) return;
-  if (gx.m_font_img.isEmpty()) return;    // no fonts. need _REQUIRE_IMAGE enabled
-  if (gx.m_font_img.getGLID() == -1) {
-    printf("ERROR: Font texture is not on GPU.\n");
+	gxFont* font = gx.getCurrFont();	
+
+	int len = (int) strlen(msg);
+	if ( len == 0 ) return;                     // no message to print
+	if ( font == 0x0 ) return;
+	if ( font->font_img == 0x0) return;
+  if ( font->font_img->isEmpty() ) return;      // no fonts. need _REQUIRE_IMAGE enabled
+  if ( font->font_img->getGLID() == -1) {
+    printf("ERROR: Font texture is not on GPU.\n"); 
     exit(-7);
   }
-	int glid = gx.m_font_img.getGLID();
+	int glid = font->font_img->getGLID();
 
 	gxVert3D* v = gx.allocGeom3D ( len*6, PRIM_TRI, glid );
 
@@ -900,9 +903,8 @@ void glib::drawText3D ( Vec3F a, float sz, char* msg, Vec4F clr )
 	bu *= sz;
 	bv *= sz;
 
-	// get current font
-	gxFont& font = gx.getCurrFont ();	
-	int glyphHeight = font.ascent + font.descent + font.linegap;
+	// get current font	
+	int glyphHeight = font->ascent + font->descent + font->linegap;
 	float lX = 0;
 	float lY = 0;	
 	const char* c = msg;
@@ -921,7 +923,7 @@ void glib::drawText3D ( Vec3F a, float sz, char* msg, Vec4F clr )
 			lX = 0;
 			lY += gx.m_text_hgt;			
 		} else if ( *c >=0 && *c <= 128 ) {
-			gxGlyph& gly = font.glyphs[*c];
+			gxGlyph& gly = font->glyphs[*c];
 			float pX = lX + gly.offX * textSz;
 			float pY = lY + gly.offY * textSz; 
 			float pW = gly.width * textSz;
@@ -1563,10 +1565,36 @@ void gxLib::createShader3D ()
 	#endif
 }
 
-bool gxLib::loadFont ( const char * fontName )
-{
-	if (!fontName) return false;
+// select a font
+bool glib::setTextFont ( std::string fontName )
+{	
+	if (!gx.getFont( fontName, gx.m_curr_font)) {
+		// new font				
+		auto result = gx.m_fonts.emplace ( fontName, gxFont() );
+		auto it = result.first;
+		gxFont* font = &(it->second);
 
+		if (!gx.loadFont ( font, fontName )) {
+			gx.m_fonts.erase( it );
+			gx.m_curr_font = 0x0;
+			return false;		
+		}
+		gx.m_curr_font = font;
+	} 
+	return true;	
+}
+
+bool gxLib::getFont ( std::string fontName, gxFont*& font )
+{	
+	auto it = m_fonts.find( fontName );
+	if (it == m_fonts.end()) { font = 0x0; return false; }		// not found
+	font = &it->second;
+	return true;
+}
+
+
+bool gxLib::loadFont ( gxFont* font, std::string fontName )
+{
   #ifndef BUILD_IMAGE
     dbgprintf( "  No fonts. Image support not loaded.\n");
     return true;
@@ -1606,33 +1634,36 @@ bool gxLib::loadFont ( const char * fontName )
 		GlyphInfo glyphs[256];
 	};
 
+	// font name
+	font->name = fontName;
+
 	// find file
-	char fname[200], fpath[1024];
-	sprintf (fname, "%s.tga", fontName);
-	if ( !getFileLocation ( fname, fpath ) ) {
-		dbgprintf ( "**** ERROR: Cannot find font file: %s\n", fname );
+	std::string fpath;
+	if ( !getFileLocation ( fontName+".tga", fpath ) ) {
+		dbgprintf ( "**** ERROR: Cannot find font file: %s\n", fontName.c_str() );
 		return false;
 	}
+	font->filename = fpath;
 	
 	// load TGA file
   #ifdef BUILD_IMAGE
-	  if (!m_font_img.Load (fpath) ) {
+		font->font_img = new ImageX;
+	  if (!font->font_img->Load (fpath) ) {
 		  dbgprintf( "ERROR: Must build with TGA support for fonts.\n" );
 		  return false;	
 	  }
-
 	  // make all pixels white. only alpha is glyph.
 	  // since shader multiplies by pixel clr: out = vert clr * pix(r,g,b,a)
-	  m_font_img.CopyToAlpha ();
+	  font->font_img->CopyToAlpha ();
 
   #endif
 
 	// change extension from .tga to .bin
-	int l = (int) strlen(fpath);
+	int l = (int) fpath.length();
 	fpath[l-3] = 'b';	fpath[l-2] = 'i'; fpath[l-1] = 'n';	fpath[l-0] = '\0';
-	FILE *fd = fopen( fpath, "rb" );
+	FILE *fd = fopen( fpath.c_str(), "rb" );
 	if ( !fd ) {
-		dbgprintf("ERROR: Cannot find %s.bin\n", fname);
+		dbgprintf("ERROR: Cannot find font glyphs: %s.bin\n", fpath.c_str() );
 		return false;
 	}	
 
@@ -1653,20 +1684,20 @@ bool gxLib::loadFont ( const char * fontName )
 	}		
 	
 	// put into GX Font structure
-	m_font.ascent = glyphInfos.pix.ascent;
-	m_font.descent = glyphInfos.pix.descent;
-	m_font.linegap = glyphInfos.pix.linegap;
+	font->ascent = glyphInfos.pix.ascent;
+	font->descent = glyphInfos.pix.descent;
+	font->linegap = glyphInfos.pix.linegap;
 	for (int c=0; c < 256; c++) {		
-		m_font.glyphs[c].width = glyphInfos.glyphs[c].pix.width;
-		m_font.glyphs[c].height = glyphInfos.glyphs[c].pix.height;
-		m_font.glyphs[c].advance = glyphInfos.glyphs[c].pix.advance;
-		m_font.glyphs[c].offX = glyphInfos.glyphs[c].pix.offX;
-		m_font.glyphs[c].offY = glyphInfos.glyphs[c].pix.offY;
-		m_font.glyphs[c].u = glyphInfos.glyphs[c].norm.u;
-		m_font.glyphs[c].du = glyphInfos.glyphs[c].norm.width;
+		font->glyphs[c].width = glyphInfos.glyphs[c].pix.width;
+		font->glyphs[c].height = glyphInfos.glyphs[c].pix.height;
+		font->glyphs[c].advance = glyphInfos.glyphs[c].pix.advance;
+		font->glyphs[c].offX = glyphInfos.glyphs[c].pix.offX;
+		font->glyphs[c].offY = glyphInfos.glyphs[c].pix.offY;
+		font->glyphs[c].u = glyphInfos.glyphs[c].norm.u;
+		font->glyphs[c].du = glyphInfos.glyphs[c].norm.width;
 
-		m_font.glyphs[c].v = 1 - glyphInfos.glyphs[c].norm.v;			// NOTE: Fonts are rendered from bottom up in .tga by bakeFonts.exe		
-		m_font.glyphs[c].dv = - glyphInfos.glyphs[c].norm.height;
+		font->glyphs[c].v = 1 - glyphInfos.glyphs[c].norm.v;			// NOTE: Fonts are rendered from bottom up in .tga by bakeFonts.exe		
+		font->glyphs[c].dv = - glyphInfos.glyphs[c].norm.height;
 	}
 
 	return true;
@@ -1680,8 +1711,9 @@ void gxLib::destroy()
 
   #ifdef BUILD_IMAGE
 	  // clear font from memory
-	  dbgprintf("  destroy2D. Fonts.\n");
-	  m_font_img.Clear();
+	  dbgprintf("  destroy2D. Fonts. NOT IMPLEMENTED YET.\n");
+	  
+
   #endif
 
 	dbgprintf ("  destroy2D. Shaders.\n");
@@ -1763,13 +1795,15 @@ void gxLib::drawSet ( int g )
 		if (sh==S3D) {		
 			// 3D setup
 			glEnable(GL_DEPTH_TEST);
+			glDepthFunc ( GL_LEQUAL );
+			glDepthMask ( GL_TRUE );
 			#ifdef EXTRA_CHECKS
 				checkGL ( "drawSet enable depth");
 			#endif
 		} else {
 			// 2D setup
-			glDisable ( GL_DEPTH_TEST );
-			glDepthFunc ( GL_LEQUAL );
+			glDisable ( GL_DEPTH_TEST );			
+			glDepthMask ( GL_FALSE );
 			#ifdef EXTRA_CHECKS
 				checkGL ( "drawSet disable depth");
 			#endif

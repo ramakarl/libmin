@@ -77,7 +77,7 @@
     namespace glib {
 
     // 2D Interface Functions
-    GXAPI bool init2D ( const char* fontName );    
+    GXAPI bool init2D ( std::string fontName );    
     GXAPI void setViewRegion(Vec4F r); 
     GXAPI void debug2D ( bool tf );    
     GXAPI void clear2D ();    
@@ -90,10 +90,11 @@
     GXAPI Vec4F getRegion();
     GXAPI void setTextDevice ( float pix_per_pnt, float base_pnt );
     GXAPI void setTextAspect ( float a );
+    GXAPI bool setTextFont ( std::string name );
     GXAPI void setTextSz ( float hgt, float kern=0);
-    GXAPI void setTextPnts ( float hgt_pnt, float kern=0);    
-    GXAPI float getPntToWorld ();    
-    GXAPI Vec2F getPixToWorld ();
+    GXAPI void setTextPnts ( float hgt_pnt, float kern=0, float pntToWorld=1.0 );
+    GXAPI float getPntToWorld ( RenderTarget& rt );
+    GXAPI Vec2F getPixToWorld ( RenderTarget& rt );
     GXAPI Vec4F getTextDim(char mode, float sz, std::string msg);
     GXAPI void end2D ();    
     GXAPI void drawLine ( Vec2F a, Vec2F b, Vec4F clr );
@@ -137,7 +138,7 @@
     
     GXAPI void drawAll ();  
 
-
+    typedef std::map<std::string, gxFont>   gxFontMap_t;
 
     class GXAPI gxLib {
     public:
@@ -167,8 +168,9 @@
         gxVert3D*   allocGeom3D(int cnt, uchar prim, int img_id );          // with image (texture)                
         
         // fonts
-        bool        loadFont ( const char * fontName );
-        gxFont&     getCurrFont ()      { return m_font; }
+        bool        loadFont ( gxFont* font, std::string fontName );
+        bool        getFont ( std::string fontName, gxFont*& font );
+        gxFont*     getCurrFont ()  { return m_curr_font; }
 
         // rendering 
         void        drawSet ( int g );
@@ -188,11 +190,10 @@
         int         m_curr_num;
 
         // text drawing
+        gxFontMap_t m_fonts;
+        gxFont*     m_curr_font;
         float		    m_text_hgt, m_text_kern;    // pnt units (eg. 10pt font)
-        float       m_text_world_per_pnt;
-        gxFont      m_font;
-
-        ImageX      m_font_img;                 // font image
+        float       m_text_world_per_pnt;        
         int         m_white_tex;                // 1x1 white texture (default)
         
         float       m_PixPerPnt;                // device specific

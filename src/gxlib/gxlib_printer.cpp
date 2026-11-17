@@ -339,7 +339,8 @@ bool GXPrinter::Print ( Vec4F fullview )
 
   Vec4F view;
 
-  if (!m_renderFunc) return false;
+  if (!m_renderFunc) 
+    return false;
 
   m_target.fullview = fullview;
   m_target.printing = true;  
@@ -418,6 +419,7 @@ bool GXPrinter::Print ( Vec4F fullview )
           glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);   // standard framebuffer
 
           m_renderFunc( m_context, m_target );
+
           drawAll ();                                 // actual opengl render
           
           // readback pixels
@@ -445,4 +447,6 @@ bool GXPrinter::Print ( Vec4F fullview )
   CloseTIF();
 
   printf ("Wrote TIF: %d x %d, %s\n", RX, RY, m_fname.c_str()) ;
+
+  return true;
 }
