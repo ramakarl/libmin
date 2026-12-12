@@ -123,7 +123,9 @@
 	  	// - these functions are implemented differently in main_win, main_x11, main_android.cpp
 	  	// - functions are listed here generally in order they are called
 
-		bool appStart( const std::string &name, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA=16, bool GLDebug=false );
+		bool appStart( const std::string &name, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA=16 );
+		void appDebugGL ( bool tf )		{ m_cflags.debug = tf; }
+		bool appDebug()								{ return m_cflags.debug; }
 		void appHandleArgs (int argc, char** argv);
 		bool appStartWindow ( void* arg1=0, void* arg2=0, void* arg3=0, void* arg4=0 );
 		bool appCreateGL (const Application::ContextFlags *cflags, int& width, int& height);

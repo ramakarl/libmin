@@ -16,7 +16,7 @@ glib::gxLib    glib::gx;
 TimeX basetime;
 
 // 2D Interface
-bool glib::init2D ( std::string fontName )
+bool glib::init2D ( std::string fontName, bool debug )
 {
 	gx.m_curr_set = 0;
 	gx.m_curr_type = 'x';
@@ -41,8 +41,8 @@ bool glib::init2D ( std::string fontName )
 
 	// create shaders 
 	// (must have GL context at this point)
-	gx.createShader2D();
-	gx.createShader3D();
+	gx.createShader2D( debug );
+	gx.createShader3D( debug );
 
 	// sin/cos tables 
 	for (int a=0; a <= 36000; a++) {
@@ -65,7 +65,7 @@ bool glib::init2D ( std::string fontName )
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-		gx.m_white_tex = tex;
+		gx.m_white_tex = tex;		
 
 	#endif
   
@@ -220,6 +220,76 @@ void glib::drawRect  ( Vec2F a, Vec2F b, Vec4F clr )
 	glib::drawLine ( b, Vec2F(a.x,b.y), clr );
 	glib::drawLine ( Vec2F(a.x,b.y), a, clr );
 }
+
+void glib::drawLineThick ( Vec2F a, Vec2F b, float thickness, Vec4F clr )
+{
+  // Direction along the line
+  float dx = b.x - a.x;
+  float dy = b.y - a.y;
+
+  // Normalize perpendicular vector
+  float len = sqrtf ( dx * dx + dy * dy );
+  if ( len <= 0.0001f ) return;
+	Vec2F n (-dy, dx);
+	n.Normalize();
+	n *= thickness * 0.5f;
+    
+  // Four corners of the line rectangle
+  Vec2F p1 = { a.x + n.x, a.y + n.y };
+  Vec2F p2 = { a.x - n.x, a.y - n.y };
+  Vec2F p3 = { b.x + n.x, b.y + n.y };
+  Vec2F p4 = { b.x - n.x, b.y - n.y };
+
+  // Two triangles
+  gxVert* v = gx.allocGeom2D ( 6, PRIM_TRI );
+
+	// repeat first for jump
+  v->x = p1.x; v->y = p1.y; v->z = 0; vclr(v,clr); v++;
+
+  v->x = p1.x; v->y = p1.y; v->z = 0; vclr(v,clr); v++;
+  v->x = p2.x; v->y = p2.y; v->z = 0; vclr(v,clr); v++;
+  v->x = p3.x; v->y = p3.y; v->z = 0; vclr(v,clr); v++;
+  v->x = p4.x; v->y = p4.y; v->z = 0; vclr(v,clr); v++;
+
+	// repeat last for jump
+  v->x = p4.x; v->y = p4.y; v->z = 0; vclr(v,clr); v++;
+}
+
+void glib::drawRectThick ( Vec2F a, Vec2F b, float thickness, Vec4F clr )
+{
+    float h = thickness * 0.5f;  // half width
+
+    Vec4F o ( a.x - h, a.y - h, b.x + h, b.y + h);	// outer rect
+		Vec4F i ( a.x + h, a.y + h, b.x - h, b.y - h);  // inner rect
+    
+    gxVert* v = gx.allocGeom2D ( 12, PRIM_TRI );
+
+    // repeat top left
+    v->x = o.x; v->y = o.y; v->z = 0; vclr(v,clr); v++;
+
+    // Top edge
+    v->x = o.x; v->y = o.y; v->z = 0; vclr(v,clr); v++;
+    v->x = i.x; v->y = i.y; v->z = 0; vclr(v,clr); v++;
+    v->x = o.z; v->y = o.y; v->z = 0; vclr(v,clr); v++;
+    v->x = i.z; v->y = i.y; v->z = 0; vclr(v,clr); v++;
+		
+		// Right edge
+		v->x = o.z; v->y = o.w; v->z = 0; vclr(v,clr); v++;
+		v->x = i.z; v->y = i.w; v->z = 0; vclr(v,clr); v++;    		
+
+		// Bottom edge
+		v->x = o.x; v->y = o.w; v->z = 0; vclr(v,clr); v++;		
+		v->x = i.x; v->y = i.w; v->z = 0; vclr(v,clr); v++;
+
+		// Left edge		
+		v->x = o.x; v->y = o.y; v->z = 0; vclr(v,clr); v++;
+		v->x = i.x; v->y = i.y; v->z = 0; vclr(v,clr); v++;						
+    
+		// repeat top left
+    v->x = i.x; v->y = i.y; v->z = 0; vclr(v,clr); v++;				
+}
+
+
 
 void glib::drawFill ( Vec2F a, Vec2F b, Vec4F clr )
 {
@@ -1260,7 +1330,7 @@ gxVert3D* gxLib::allocGeom3D (int cnt, uchar prim, int img_id )
 
 
 
-void gxLib::createShader2D ()
+void gxLib::createShader2D (bool debug)
 {
 	#ifdef BUILD_OPENGL
 		// OpenGL - Create shaders
@@ -1298,7 +1368,7 @@ void gxLib::createShader2D ()
 		glCompileShader(mVS[S2D]);
 		glGetShaderInfoLog (mVS[S2D], 16384, (GLsizei*) &len, buf );
 		if ( len > 0 ) dbgprintf  ( "ERROR S_2D vertex shader: %s\n", buf );
-		checkGL( "Compile S_2D vertex shader" );
+		checkGL( "2D: Compile S_2D vertex shader", debug );
 
 		mFS[S2D] = glCreateShader(GL_FRAGMENT_SHADER);
 		GLchar const * fss =
@@ -1324,34 +1394,34 @@ void gxLib::createShader2D ()
 		glCompileShader(mFS[S2D]);
 		glGetShaderInfoLog ( mFS[S2D], 16384, (GLsizei*) &len, buf );
 		if ( len > 0 ) dbgprintf  ( "ERROR S_2D fragment shader: %s\n", buf );
-		checkGL( "Compile S_2D fragment shader" );
+		checkGL( "2D: Compile S_2D fragment shader", debug );
 
 		mSH[ S2D ] = glCreateProgram();
 		glAttachShader( mSH[ S2D ], mVS[S2D]);
 		glAttachShader( mSH[ S2D ], mFS[S2D]);
-		checkGL( "Attach program" );
+		checkGL( "2D: Attach program", debug );
 		glLinkProgram( mSH[ S2D ] );
-		checkGL( "Link program" );
+		checkGL( "2D: Link program", debug );
 		glUseProgram( mSH[ S2D ] );
-		checkGL( "Use program" );
+		checkGL( "2D: Use program", debug );
 
 		mPARAM[S2D][SP_PROJ] =		glGetUniformLocation ( mSH[S2D], "projMatrix" );
 		mPARAM[S2D][SP_MODEL] =	glGetUniformLocation ( mSH[S2D], "modelMatrix" );
 		mPARAM[S2D][SP_VIEW] =		glGetUniformLocation ( mSH[S2D], "viewMatrix" );
 		mPARAM[S2D][SP_TEX] =		glGetUniformLocation ( mSH[S2D], "imgTex" );		
 
-		checkGL( "Get S_2D uniforms" );
+		checkGL( "2D Get S_2D uniforms", debug );
 	#endif
 }
 
-void gxLib::createShader3D ()
+void gxLib::createShader3D (bool debug)
 {
 	#ifdef BUILD_OPENGL
 	
 	// OpenGL - Create shaders
 	char buf[16384];
 	int len = 0;
-	checkGL( "Start shaders" );
+	checkGL( "3D: Start shaders", debug );
 
 	// OpenGL 4.2 Core
 	// -- Cannot use hardware lighting pipeline (e.g. glLightfv, glMaterialfv)
@@ -1470,7 +1540,7 @@ void gxLib::createShader3D ()
 	glCompileShader(mVS[S3D]);
 	glGetShaderInfoLog (mVS[S3D], 16384, (GLsizei*) &len, buf );
 	if ( len > 0 ) dbgprintf  ( "ERROR CreateS3D vert: %s\n", buf );
-	checkGL( "createShader3D Compile vertex shader" );
+	checkGL( "3D: Compile vertex shader", debug );
 
 	mFS[S3D] = glCreateShader(GL_FRAGMENT_SHADER);
 	GLchar const * fss =
@@ -1536,16 +1606,16 @@ void gxLib::createShader3D ()
 	glCompileShader(mFS[S3D]);
 	glGetShaderInfoLog (mFS[S3D], 16384, (GLsizei*) &len, buf );
 	if ( len > 0 ) dbgprintf  ( "ERROR CreateS3D frag: %s\n", buf );
-	checkGL( "createShader3D Compile fragment shader" );
+	checkGL( "3D: Compile fragment shader", debug );
 
 	mSH[S3D] = glCreateProgram();
 	glAttachShader( mSH[S3D], mVS[S3D]);
 	glAttachShader( mSH[S3D], mFS[S3D]);
-	checkGL( "createShader3D attach program" );
+	checkGL( "3D: Attach", debug );
 	glLinkProgram( mSH[S3D] );
-	checkGL( "createShader3D link program" );
+	checkGL( "3D: Link", debug );
 	glUseProgram( mSH[S3D] );
-	checkGL( "createShader3D use program" );
+	checkGL( "3D: Use program", debug );
 
 	mPARAM[S3D][SP_PROJ] =		glGetUniformLocation ( mSH[S3D], "projMatrix" );
 	mPARAM[S3D][SP_MODEL] =		glGetUniformLocation ( mSH[S3D], "modelMatrix" );
@@ -1560,7 +1630,7 @@ void gxLib::createShader3D ()
 	mPARAM[S3D][SP_SPECCLR] =	glGetUniformLocation ( mSH[S3D], "spec_clr" );
 	mPARAM[S3D][SP_ENVMAP] =	glGetUniformLocation ( mSH[S3D], "envTex" );
 
-	checkGL( "Get Shader Matrices" );	
+	checkGL( "3D: Get uniforms", debug );	
 
 	#endif
 }
@@ -1794,7 +1864,7 @@ void gxLib::drawSet ( int g )
 		// opengl enable prep	
 		if (sh==S3D) {		
 			// 3D setup
-			glEnable(GL_DEPTH_TEST);
+			glEnable (GL_DEPTH_TEST);
 			glDepthFunc ( GL_LEQUAL );
 			glDepthMask ( GL_TRUE );
 			#ifdef EXTRA_CHECKS
@@ -1802,8 +1872,10 @@ void gxLib::drawSet ( int g )
 			#endif
 		} else {
 			// 2D setup
-			glDisable ( GL_DEPTH_TEST );			
-			glDepthMask ( GL_FALSE );
+			glEnable ( GL_DEPTH_TEST );		// z-ordering
+			glDepthMask ( GL_TRUE );
+			glDepthFunc ( GL_LEQUAL );
+			glClearDepth( 1.0 );
 			#ifdef EXTRA_CHECKS
 				checkGL ( "drawSet disable depth");
 			#endif
@@ -1969,8 +2041,6 @@ void gxLib::drawSet ( int g )
         };
         checkGL ( "drawSet(2D): glVertAttrPtr uv 2d");
       #endif
-
-			
 		
 			//dbgprintf ( "%c", (pt==PRIM_TRI) ? '/' : '-' );
 			s->calls++;		

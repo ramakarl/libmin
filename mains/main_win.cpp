@@ -307,17 +307,18 @@ int WINAPI WinMain(HINSTANCE hInstance,
 
     //-- Debugging modes
     _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF);
-    _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG | _CRTDBG_MODE_WNDW);
+    _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG | _CRTDBG_MODE_WNDW);    
 
     //-- Call user startup()
     // This sets the desired window configuration (cflags, opengl version, title, width, height)
     pApp->startup();
-
+    
     pApp->appHandleArgs( gArgc, gArgv );
 
     //-- Start native window
     // This creates a Window, OpenGL context and calls the user app init()
-    pApp->appStartWindow(hInstance, lpCmdLine, &nCmdShow, 0x0);
+    pApp->appStartWindow(hInstance, lpCmdLine, &nCmdShow, 0x0);   
+    checkGLContext ( "appStartWindow", pApp->m_cflags.debug );
 
     double timeStart = sysGetTime();
     double timeBegin = sysGetTime();
@@ -337,7 +338,7 @@ int WINAPI WinMain(HINSTANCE hInstance,
         while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
         {
             TranslateMessage(&msg);
-            DispatchMessage(&msg);
+            DispatchMessage(&msg);            
         }
         //-- Render display
         pApp->appRun();
@@ -473,7 +474,11 @@ LRESULT CALLBACK WinProc (HWND m_hWnd,
     default:
         break;
     }
-    return DefWindowProc(m_hWnd, msg, wParam, lParam);
+    LRESULT result = DefWindowProc(m_hWnd, msg, wParam, lParam);
+
+    //checkGLContext ( "WinProc (Def)", pApp->m_cflags.debug );
+
+    return result;
 }
 
 
@@ -495,7 +500,7 @@ Application::Application() : m_renderCnt(1), m_win(0), m_debugFilter(0)
 }
 
 // appStart - called from the user function startup() to indicate desired application config
-bool Application::appStart(const std::string& title, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA, bool GLDebug )
+bool Application::appStart(const std::string& title, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA )
 {
     m_winSz[0] = width;             // desired width & height, may not be actual/final
     m_winSz[1] = height;
@@ -503,7 +508,7 @@ bool Application::appStart(const std::string& title, const std::string& shortnam
     m_cflags.major = Major;         // desired OpenGL settings
     m_cflags.minor = Minor;
     m_cflags.MSAA = MSAA;
-    m_cflags.debug = GLDebug;
+    m_cflags.debug = false;
 
     m_active = false;                // not yet active
     m_title = title;
@@ -584,8 +589,10 @@ bool Application::appStartWindow (void* arg1, void* arg2, void* arg3, void* arg4
     #ifdef BUILD_OPENGL
         //-- Create OpenGL context
         appCreateGL(&m_cflags, m_winSz[0], m_winSz[1]);       
+        checkGLContext ( "appCreateGL", m_cflags.debug  );
 
         appInitGL();
+        checkGLContext ( "appInitGL", m_cflags.debug  );
            
     #endif
 
@@ -598,11 +605,15 @@ bool Application::appStartWindow (void* arg1, void* arg2, void* arg3, void* arg4
 
     // Show the OS Window
     ShowWindow(m_win->_hWnd, SW_SHOW);
+    checkGLContext ( "ShowWindow", m_cflags.debug );
+
     appSwapInterval(0);       // vsync off    
 
     // Activate (starts glSwapBuffers)
     if (!activate(pApp->m_winSz[0], pApp->m_winSz[1])) { dbgprintf("ERROR: Activate failed.\n"); return false; }
     m_active = true;                // yes, now active.
+    checkGL ( "activate", m_cflags.debug  );
+    checkGLContext ( "activate", m_cflags.debug  );
 
     return true;
 }
@@ -645,6 +656,8 @@ void Application::appUpdateMouse(float mx, float my, AppEnum button, AppEnum sta
 
 bool Application::appStopWindow()
 {
+    dbgprintf ("CLOSING WINDOW.\n");
+
     #ifdef BUILD_OPENGL
         // Cleanup OpenGL
         wglDeleteContext( m_win->_hRC);
@@ -998,11 +1011,29 @@ bool Application::appInitGL()
         // Create dummy context    
         m_win->_hDC = GetDC(m_win->_hWndDummy);
         iPixelFormat = ChoosePixelFormat(m_win->_hDC, &pfd);
-        SetPixelFormat(m_win->_hDC, iPixelFormat, &pfd);
+        SetPixelFormat(m_win->_hDC, iPixelFormat, &pfd);          
+        
         m_win->_hRC = wglCreateContext(m_win->_hDC);
-        wglMakeCurrent(m_win->_hDC, m_win->_hRC);
-        glewInit();
+        if (m_win->_hRC==0x0) {
+          checkGL ( "wglCreateContent (temp)", true );          
+          exit(-1);
+        }      
+
+        result = wglMakeCurrent(m_win->_hDC, m_win->_hRC);
+        if (!result) {
+          checkGL ( "wglMakeCurrent (temp)", true );
+           exit(-1);
+        }
+
+        dbgprintf("  Initialize Glew.\n");
+        result = glewInit();
+        if (result != GLEW_OK) {
+          checkGL ( "ERROR: glewInit", true );
+          exit(-1);
+        }
+
         ReleaseDC(m_win->_hWndDummy, m_win->_hDC);
+        
         m_win->_hDC = GetDC(m_win->_hWnd);
         
         if (settings.MSAA > 1) {
@@ -1021,6 +1052,11 @@ bool Application::appInitGL()
                 0,0
             };
             result = wglChoosePixelFormatARB(m_win->_hDC, attri_msaa, NULL, 1, &fmt, &nfmts);
+            if (result==0) {
+              checkGL ( "ERROR: wglChoosePixelFormatARB (msaa)", true );
+              exit(-1);
+            }
+            
 
         } else {
             // No anti-aliasing (1 spp)
@@ -1037,11 +1073,19 @@ bool Application::appInitGL()
                 0,0
             };
             result = wglChoosePixelFormatARB(m_win->_hDC, attri_noaa, NULL, 1, &fmt, &nfmts);
+            if (result==0) {
+              checkGL ( "ERROR: wglChoosePixelFormatARB", true );
+              exit(-1);
+            }
         }
         
         // delete dummy context
-        wglDeleteContext(m_win->_hRC);
-        if (!result) { return false; }        // failed to choose format
+        result = wglDeleteContext(m_win->_hRC);        
+        if (!result) { 
+          checkGL ( "ERROR: wglDeleteContext", true );
+          exit(-1);
+        }
+
         DestroyWindow(m_win->_hWndDummy);
         m_win->_hWndDummy = NULL;
 
@@ -1065,7 +1109,16 @@ bool Application::appInitGL()
 
         // Final context
         m_win->_hRC = wglCreateContext(m_win->_hDC);
-        wglMakeCurrent(m_win->_hDC, m_win->_hRC);
+        if (m_win->_hRC==0x0) {
+          checkGL ( "wglCreateContent", true );          
+          exit(-1);
+        }      
+
+        result = wglMakeCurrent(m_win->_hDC, m_win->_hRC);
+        if (!result) {
+          checkGL ( "wglMakeCurrent", true );
+          exit(-1);
+        }
 
         // Check and print samples per pixel            
         iPixelFormat = GetPixelFormat ( m_win->_hDC );
@@ -1087,9 +1140,7 @@ bool Application::appInitGL()
         // This is the joy of using Core. The query glGetString(GL_EXTENSIONS) is deprecated from the Core profile.
         // You need to use glGetStringi(GL_EXTENSIONS, <index>) instead. Sounds like a "bug" in GLEW.
 
-        glewInit();
-
-    #define GLCOMPAT
+        #define GLCOMPAT
 
         if (!wglCreateContextAttribsARB)
             wglCreateContextAttribsARB = (PFNWGLCREATECONTEXTATTRIBSARBPROC)wglGetProcAddress("wglCreateContextAttribsARB");
@@ -1097,7 +1148,8 @@ bool Application::appInitGL()
         if (wglCreateContextAttribsARB) {
             HGLRC hRC = NULL;
             std::vector<int> attribList;
-    #define ADDATTRIB(a,b) { attribList.push_back(a); attribList.push_back(b); }
+            #define ADDATTRIB(a,b) { attribList.push_back(a); attribList.push_back(b); }
+
             int maj = settings.major;
             int min = settings.minor;
             ADDATTRIB(WGL_CONTEXT_MAJOR_VERSION_ARB, maj)
@@ -1115,13 +1167,13 @@ bool Application::appInitGL()
                 int* p = &(attribList[0]);
             if (!(hRC = wglCreateContextAttribsARB(m_win->_hDC, 0, p)))
             {
-                //LOGE("wglCreateContextAttribsARB() failed for OpenGL context.\n");
+                checkGL ( "ERROR: wglCreateContextAttribsARB", true);                
                 return false;
             }
             if (!wglMakeCurrent(m_win->_hDC, hRC)) {
-                //LOGE("wglMakeCurrent() failed for OpenGL context.\n"); 
-            }
-            else {
+                checkGL ( "ERROR: wglMakeCurrent", true);
+                exit(-1);                
+            } else {
                 wglDeleteContext(m_win->_hRC);
                 m_win->_hRC = hRC;
             
@@ -1137,8 +1189,21 @@ bool Application::appInitGL()
                 }
             }
         }
-        dbgprintf("  Initialize Glew.\n");
-        glewInit();
+
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        
+        dbgprintf("  HGLRC: %p\n", wglGetCurrentContext());
+        dbgprintf("  HDC:   %p\n", wglGetCurrentDC());
+        dbgprintf("  GL_VENDOR:   %s\n", glGetString(GL_VENDOR));
+        dbgprintf("  GL_RENDERER: %s\n", glGetString(GL_RENDERER));
+        dbgprintf("  GL_VERSION:  %s\n", glGetString(GL_VERSION));
+
+        // Confirm frame buffer
+        iPixelFormat = GetPixelFormat ( m_win->_hDC );        
+        DescribePixelFormat( m_win->_hDC, iPixelFormat, sizeof(pfd), &pfd );
+        result = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+        dbgprintf("  GL_FRAMEBUFFER: color %d, depth %d, stencil %d, %s\n", pfd.cColorBits, pfd.cDepthBits, pfd.cStencilBits, (result==GL_FRAMEBUFFER_COMPLETE) ? "READY" : "**NOT COMPLETE**");
+
         dbgprintf("  OpenGL Started. Version %s\n", glGetString(GL_VERSION) );
 
         return true;

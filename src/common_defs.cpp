@@ -434,16 +434,23 @@ void checkMem(xlong& total, xlong& used, xlong& app)
                 dbgprintf("GL: %s, code: %x (%s)\n", msg, errCode, errString );
             }
         }
+        void checkGLContext(const char* msg, bool debug)
+        {
+        }
 
     #elif defined(__linux__)
-        void checkGL(const char* msg, bool debug) {
-	    GLenum errCode = 0;
+        void checkGL(const char* msg, bool debug) 
+        {
+	          GLenum errCode = 0;
             errCode = glGetError();
             if ( errCode != GL_NO_ERROR || debug ) {
                 const char* errString = glErrorString(errCode);
                 dbgprintf("GL: %s, code: %x (%s)\n", msg, errCode, errString );
             }
-	}
+	      }
+        void checkGLContext(const char* msg, bool debug)
+        {
+        }
 
     #elif defined(_WIN32)
 
@@ -456,6 +463,26 @@ void checkMem(xlong& total, xlong& used, xlong& app)
                 dbgprintf("GL: %s, code: %x (%s)\n", msg, errCode, errString);
             }
         }
+        void checkGLContext(const char* msg, bool debug)
+        {
+            if (debug) {
+              HGLRC hctx = wglGetCurrentContext();
+              HDC hdc = wglGetCurrentDC();
+              HWND hwnd = WindowFromDC(hdc);
+
+              GLint drawFBO = -1;
+              GLint readFBO = -1;
+              glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+              glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFBO);
+              GLint drawBUF = -1;
+              glGetIntegerv(GL_DRAW_BUFFER, &drawBUF);
+              RECT rc;
+              GetClientRect(hwnd, &rc);
+              dbgprintf("GL: %s, WIN=%dx%d, HGLRC=%p HDC=%p, drawBUF=%d, drawFBO=%d, readFBO=%d\n", msg, rc.right - rc.left,
+                          rc.bottom - rc.top, hctx, hdc, drawBUF, drawFBO, readFBO );
+            }
+        };
+
 
     #endif
     
@@ -544,7 +571,7 @@ void checkMem(xlong& total, xlong& used, xlong& app)
         unsigned int  a, b, c;
     };
 
-    void initBasicGL()
+    void initBasicGL(bool debug)
     {
         // GLEW for Win and Linux only, should not be used on Android
         
@@ -584,14 +611,15 @@ void checkMem(xlong& total, xlong& used, xlong& app)
                 dbgprintf("*** Compile Error in init_screenquad fShader\n");
                 dbgprintf("  %s\n", log);
             }
-            glAttachShader(gTex.prog[n], vShader);
+            glAttachShader(gTex.prog[n], vShader);            
             glAttachShader(gTex.prog[n], fShader);
+            checkGL ("BasicGL: glAttachShader", debug );
             glLinkProgram(gTex.prog[n]);
+            checkGL ("BasicGL: glLinkProgram", debug );
             glGetProgramiv(gTex.prog[n], GL_LINK_STATUS, &status);
             if (!status) {
                 dbgprintf("*** Error! Failed to link in init_screenquad\n");
-            }
-            checkGL("glLinkProgram (init_screenquad)");
+            }            
 
             // Get texture params
             gTex.utex1[n] = glGetUniformLocation(gTex.prog[n], "uTex1");
@@ -617,19 +645,19 @@ void checkMem(xlong& total, xlong& used, xlong& app)
 
         glGenBuffers(1, (GLuint*)&gTex.vbo[0]);
         glGenBuffers(1, (GLuint*)&gTex.vbo[1]);
-        checkGL("glGenBuffers (init_screenquad)");
+        checkGL("BasicGL: glGenBuffers (init_screenquad)", debug);
         glGenVertexArrays(1, (GLuint*)&gTex.vbo[2]);
         glBindVertexArray(gTex.vbo[2]);
-        checkGL("glGenVertexArrays (init_screenquad)");
+        checkGL("BasicGL: glGenVertexArrays (init_screenquad)", debug);
         glBindBuffer(GL_ARRAY_BUFFER, gTex.vbo[0]);
         glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(nvVertex), &verts[0].x, GL_STATIC_DRAW);
-        checkGL("glBufferData[V] (init_screenquad)");
+        checkGL("BasicGL: glBufferData[V] (init_screenquad)", debug);
         glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(nvVertex), 0);			// pos
         glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(nvVertex), (void*)12);	// norm
         glVertexAttribPointer(2, 3, GL_FLOAT, false, sizeof(nvVertex), (void*)24);	// texcoord
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gTex.vbo[1]);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, faces.size() * 3 * sizeof(int), &faces[0].a, GL_STATIC_DRAW);
-        checkGL("glBufferData[F] (init_screenquad)");
+        checkGL("BasicGL: glBufferData[F] (init_screenquad)", debug);
     }
 
     void createTexGL(int& glid, int w, int h, int clamp, int fmt, int typ, int filter)

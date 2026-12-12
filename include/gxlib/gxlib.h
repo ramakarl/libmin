@@ -42,6 +42,7 @@
     #endif
 
     struct RenderTarget {
+      RenderTarget() { width=0; height=0; }
 
       void Update ( Vec4F v, Vec4F r, float scalar = 1.0) 
       {
@@ -77,7 +78,7 @@
     namespace glib {
 
     // 2D Interface Functions
-    GXAPI bool init2D ( std::string fontName );    
+    GXAPI bool init2D ( std::string fontName, bool debug = false ); 
     GXAPI void setViewRegion(Vec4F r); 
     GXAPI void debug2D ( bool tf );    
     GXAPI void clear2D ();    
@@ -97,9 +98,11 @@
     GXAPI Vec2F getPixToWorld ( RenderTarget& rt );
     GXAPI Vec4F getTextDim(char mode, float sz, std::string msg);
     GXAPI void end2D ();    
-    GXAPI void drawLine ( Vec2F a, Vec2F b, Vec4F clr );
-    GXAPI void drawRect ( Vec2F a, Vec2F b, Vec4F clr );
+    GXAPI void drawLine ( Vec2F a, Vec2F b, Vec4F clr );    
+    GXAPI void drawRect ( Vec2F a, Vec2F b, Vec4F clr );    
     GXAPI void drawFill ( Vec2F a, Vec2F b, Vec4F clr );
+    GXAPI void drawLineThick ( Vec2F a, Vec2F b, float thickness, Vec4F clr);
+    GXAPI void drawRectThick ( Vec2F a, Vec2F b, float thickness, Vec4F clr );
     GXAPI void drawRoundedRect (Vec2F a, Vec2F b, Vec4F clr, float radius=10);
     GXAPI void drawRoundedFill (Vec2F a, Vec2F b, Vec4F clr, float radius=10);
     GXAPI void drawGradient ( Vec2F a, Vec2F b, Vec4F c0, Vec4F c1, Vec4F c2, Vec4F c3 );
@@ -145,8 +148,8 @@
         gxLib ();
 
         // initialization 
-        void        createShader2D ();
-        void        createShader3D ();
+        void        createShader2D (bool debug);
+        void        createShader3D (bool debug);
         void        destroy ();
 
         // building geometry
