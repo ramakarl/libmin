@@ -2497,7 +2497,7 @@ void NetworkSystem::netList ( bool verbose )
 			case STATE_START:			stat = "start    "; break;
 			case STATE_HANDSHAKE:	stat = "handshake"; break;
 			case STATE_CONNECTED:	stat = "connected"; break;
-			case STATE_TERMINATED:stat = "terminatd"; break;
+			case STATE_TERMINATED:stat = "TERMINATD"; break;
 			};
 			src = netPrintAddr ( s.src );
 			dst = netPrintAddr ( s.dest );			
