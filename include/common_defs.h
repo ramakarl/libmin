@@ -53,7 +53,7 @@
 	  typedef uint64_t			uxlong;     // note: keyword 'ulong' conflits with NV_ARM. 'slong' is signed, dont use here
   
     #define fseek64(x,y,z)   _fseeki64(x,y,z) 
-    #define ftell64(x)				_ftelli64(x)
+    #define ftell64(x)			 _ftelli64(x)
 	    
     #define FALSE	    0
 	  #define TRUE	    1
@@ -133,8 +133,8 @@
     #define __cdecl
     #define __stdcall
             
-    #define fseek64(x,y,z)		fseeko(x,y,z)
-    #define ftell64(x)				ftello(x)
+    #define fseek64(x,y,z)		fseeko64(x,y,z)
+    #define ftell64(x)				ftello64(x)
 
     // DEFINITIONS FOR LIBMIN
     #if !defined ( LIBHELP_STATIC )

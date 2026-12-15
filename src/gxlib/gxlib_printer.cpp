@@ -319,7 +319,10 @@ void GXPrinter::WriteToTIF ( ImageX& img, int x, int y )
   uchar* pix = img.GetData();
 	for (y=0; y < ysub; y++) {
     dst_offs = m_pix_start + ( (ystart + y) * xres + xstart ) * bpp;
-    _fseeki64 ( m_tif, dst_offs, SEEK_SET );
+
+
+    fseek64 ( m_tif, dst_offs, SEEK_SET );
+
     fwrite ( pix, 1, src_stride, m_tif );
 
 		pix += src_stride;
