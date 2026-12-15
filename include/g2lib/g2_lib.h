@@ -64,7 +64,7 @@
         // Actions
         void BuildActions(actionFunc_t setup_func, actionFunc_t run_func, void* user);
         void ParseAction( int gid, std::string cmd, g2Action& a);
-        bool RunAction ( g2Action* a, Value_t val = Value_t::nullval );
+        bool RunAction ( g2Action* a, Value_t val = nullval );
         void SetAction(std::string a) { m_action = a; }
         void Populate ( int id, KeyValues* list );
         void Show ( g2Action& a );

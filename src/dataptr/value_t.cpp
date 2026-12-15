@@ -2,7 +2,8 @@
 #include "value_t.h"
 #include "string_helper.h"
 
-const Value_t Value_t::nullval = Value_t();
+Value_t Value_t::nullval = Value_t();
+Value_t Value_t::empty_valstr = Value_t("");
 
 // efficient conversion between any two types
 

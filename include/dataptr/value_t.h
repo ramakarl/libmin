@@ -47,8 +47,10 @@
 		Value_t (const Value_t& op)							{ Copy ( op ); }
 		Value_t& operator= (const Value_t& op)	{ Copy ( op ); return *this; }
 
-		// null value
-		static const Value_t nullval;
+		static Value_t nullval;
+		static Value_t empty_valstr;
+
+		// null value		
 		bool isNullType() const { return (dt == T_NULL); }
 		bool isNull() const			{ return (dt == T_NULL) || (dt==T_VEC4 && isnan(v.v4.x)) || (dt==T_FLOAT && isnan(v.f)); }		
 

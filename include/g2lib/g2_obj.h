@@ -142,7 +142,7 @@
         g2Size  ParseSize ( std::string sz );
         Vec4F   SetRegion ( Vec4F p, Vec4F r, g2Size minx, g2Size maxx, g2Size miny, g2Size maxy );
         void    AddAction ( g2Action& a );
-        bool    RunAction ( Event_t e, Value_t val = Value_t::nullval);        
+        bool    RunAction ( Event_t e, Value_t val = nullval);        
 
         std::string   getName()       { return m_name;}
         bool          isSelected();
