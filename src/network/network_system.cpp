@@ -2554,6 +2554,18 @@ void NetworkSystem::netMeasureStats ()
 	float partial = float(m_stat.bytes_remain_per_tick)*100.0f / m_stat.bytes_sent_per_tick;
 	send_wait *= 1000.0f;  // microsecs
 	
+	// interval - time between network system wake & process. relative to target (eg. processInterval = 50 ms)
+	// # sent		- TCP packets sent in interval (not incl. UDP)
+	// # fail   - TCP packets failed (send() <= 0)
+	// ave.sz   - TCP average packet size
+	// partial  - TCP average partial send size
+	// sentwait - TCP time spent in send() call
+	// rtt      - Round-trip time. From getsockopt, info.tcpi_rtt
+	// congwin  - Congestion window. From getsockopt, info.tcpi_snd_cwnd
+	// unack    - Unacknolwedged packets. From getsockopt, info.tcpi_unacked
+	// retrans  - Retransmitted. From getsockopt, info.tcpi_total_retrans
+	// tx_Mbps  - bytes_per_tick * MB / (interval_ms/1000)
+
 	dbgprintf ( "STAT. interval: %2.2f ms, #sent: %d, #fail: %d, ave.sz %d, partial %2.2f%%, send wait %2.4lf us, rtt: %2.2lf, congwin: %d, unack: %d, retrans: %d, tx rate: %lf Mbps\n", m_stat.interval_ms, num_sent, num_fail, ave_sz, partial, send_wait, rtt, congwin, unack, retrans, tx_Mbps ) ;
 
 }
@@ -2563,6 +2575,7 @@ void NetworkSystem::netMeasureSocketStats ( bool start, int sock_i )
 	NetSock& sock = m_socks[sock_i];
 
 	if (start) {		
+		// start time measurement
 		start_time();		
 
 	} else {
@@ -2787,8 +2800,11 @@ bool NetworkSystem::netSend ( Event& e, int sock_i )
 			// done
 			TRACE_EXIT ( (__func__) );
 			return true;
+
 		} else {
+
 			m_stat.failed_per_tick++;
+
 		}
 			
 	} else {
