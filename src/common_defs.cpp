@@ -28,6 +28,7 @@
 #include <stdexcept>
 
 #if defined(__ANDROID__)
+    // Android
     #include <android/log.h>               // for Android printf logs
     // 64-bit stat
     #define _FILE_OFFSET_BITS 64    
@@ -36,6 +37,7 @@
     #define osStat	   stat
 
 #elif defined(_WIN32)
+    // Windows
     #ifndef BUILD_CMDLINE
       #include <windows.h>
       #include <processthreadsapi.h>      // Process memory usage on Win32
@@ -47,6 +49,7 @@
 	  #define osStat	   _stat64
 
 #else
+    // Linux
     // 64-bit stat
     #define _FILE_OFFSET_BITS 64  
     #include <sys/stat.h>
@@ -54,15 +57,6 @@
     #define osStat	    stat
 #endif
 
-
-#ifdef __linux__
-  
-  #include <sys/stat.h>
-	struct stat stinfo;
-	
-#else
-  
-#endif
 
 static std::vector<std::string> gPaths;
 
