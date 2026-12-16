@@ -298,7 +298,7 @@ Application::Application() : m_renderCnt(1), m_win(0), m_debugFilter(0)
 }
 
 // appStart - called from the user function startup() to indicate desired application config
-bool Application::appStart ( const std::string& title, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA, bool GLDebug  )
+bool Application::appStart ( const std::string& title, const std::string& shortname, int width, int height, int Major, int Minor, int MSAA )
 {
     dbgprintf("appStart");
 

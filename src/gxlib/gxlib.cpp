@@ -1875,7 +1875,7 @@ void gxLib::drawSet ( int g )
 			glEnable ( GL_DEPTH_TEST );		// z-ordering
 			glDepthMask ( GL_TRUE );
 			glDepthFunc ( GL_LEQUAL );
-			glClearDepth( 1.0 );
+			glClearDepthf ( 1.0 );
 			#ifdef EXTRA_CHECKS
 				checkGL ( "drawSet disable depth");
 			#endif

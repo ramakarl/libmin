@@ -105,8 +105,9 @@ bool GXPrinter::Create (int w, int h)
                                   GL_RENDERBUFFER, m_depth );
     checkGL ( "GXPrinter::depth_target", true );
 
-    GLenum drawBuffers[] = { GL_COLOR_ATTACHMENT0 };
+    const GLenum drawBuffers[] = { GL_COLOR_ATTACHMENT0 };
     glDrawBuffers(1, drawBuffers);
+
     checkGL ( "GXPrinter::draw_buffers", true );
 
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -206,7 +207,9 @@ void GXPrinter::ResolveMSAA ()
     glReadBuffer(GL_COLOR_ATTACHMENT0);
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_fbo_resolve);
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+
+    const GLenum drawBuffers[] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, drawBuffers);
 
     glBlitFramebuffer( 0, 0, m_target.width, m_target.height, 
                        0, 0, m_target.width, m_target.height, 
@@ -403,7 +406,10 @@ bool GXPrinter::Print ( Vec4F fullview )
 
           glViewport( 0, 0, m_target.width, m_target.height );
 
-          glEnable (GL_MULTISAMPLE);                  // enable msaa
+          // Enable msaa
+          #ifndef __ANDROID__               // NOT on Android (android uses EGL config)
+            glEnable (GL_MULTISAMPLE);
+          #endif
           
           m_renderFunc( m_context, m_target );        
           drawAll ();                                 // actual opengl render
