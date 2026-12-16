@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <time.h>
 #include "timex.h"
-
+#include "common_defs.h"
 #include "gxlib.h"
 
 #define EXTRA_CHECKS			// debug with GL checks
@@ -36,16 +36,16 @@ bool glib::init2D ( std::string fontName, bool debug )
         EGLContext ctx = eglGetCurrentContext();
         if (ctx==0x0) { dbgprintf ( "ERROR: need valid context before calling gxLib::init2D.\n"); exit(-1); }
     #endif
-				
-	#endif	
 
 	// create shaders 
-	// (must have GL context at this point)
-	gx.createShader2D( debug );
-	checkGL ("gx:init2D: createShader2D" );
+		// (must have GL context at this point)
+		gx.createShader2D( debug );
+		checkGL ("gx:init2D: createShader2D" );
 
-	gx.createShader3D( debug );
-	checkGL ("gx:init2D: createShader3D" );
+		gx.createShader3D( debug );
+		checkGL ("gx:init2D: createShader3D" );
+
+	#endif
 
 	// sin/cos tables 
 	for (int a=0; a <= 36000; a++) {
@@ -80,8 +80,6 @@ bool glib::init2D ( std::string fontName, bool debug )
 		exit(-7);
 		return false;	
 	}
-
-	checkGL ("gx::init2D: Ready." );
 
   return true;
 }

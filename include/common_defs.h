@@ -21,7 +21,7 @@
 
 	#pragma warning ( disable: 4005)
 
-  #define DEBUG_GL      true
+  #define DEBUG_GL      false
 
 	#ifdef _WIN32
     //--- WINDOWS
@@ -212,6 +212,7 @@
         #include <GL/glew.h>
         #include <GL/gl.h>
     #endif
+
 
     // Basic OpenGL interface	        
     HELPAPI void initBasicGL(bool debug = DEBUG_GL);
