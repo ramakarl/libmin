@@ -170,8 +170,10 @@
         gxVert*     allocImg2D(int vert_cnt, uchar prim, int img_id );
         gxVert3D*   allocGeom3D(int cnt, uchar prim, int img_id );          // with image (texture)                
         
+        void        reload ();        
+
         // fonts
-        bool        loadFont ( gxFont* font, std::string fontName );
+        bool        loadFont ( gxFont* font, std::string fontName );        
         bool        getFont ( std::string fontName, gxFont*& font );
         gxFont*     getCurrFont ()  { return m_curr_font; }
 

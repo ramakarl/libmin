@@ -49,7 +49,7 @@ void addImageFormat ( CImageFormat* fmt )
 //-----------------------------------------------------
 
 ImageX::ImageX ()
-{
+{	
 	mAutocommit = true;
 	m_UseFlags = DT_CPU;
 	m_Pix.Clear();	
@@ -86,24 +86,19 @@ void ImageX::Release ()
 	m_UseFlags = DT_CPU;	
 	mXres = 0;
 	mYres = 0;	
-	m_Pix.Clear();	
-}
 
-void ImageX::SetUsage ( uchar use_flags )
-{
-	if (use_flags == 0 ) return;
-	m_UseFlags = use_flags;
-	m_Pix.SetUsage ( use_flags, GetDataType ( mFmt ), mXres, mYres, 1 );
-	m_Pix.UpdateUsage ( m_UseFlags );
+	m_Pix.Clear();	
 }
 
 void ImageX::Commit ( uchar use_flags )
 {	
 	if (use_flags == 0) use_flags = m_UseFlags;
-	if ( !(use_flags & DT_GLTEX) ) use_flags |= DT_GLTEX;
-	SetUsage ( use_flags );			// reserves GLID - this already does commit. See m_Pix.UpdateUsage
-	//m_Pix.Commit();						// assumes allocated on gpu
+	if ( !(use_flags & DT_GLTEX) ) use_flags |= DT_GLTEX;			// force to GL texture  <----  change in future
+	m_Pix.SetUsage ( use_flags, GetDataType ( mFmt ), mXres, mYres, 1 );
+
+	m_Pix.UpdateUsage ( m_UseFlags );			// reserves GLID - commit happens here. See m_Pix.UpdateUsage
 }
+
 void ImageX::Map()
 {
 	m_Pix.Map();
@@ -130,18 +125,25 @@ void ImageX::Resize ( int xr, int yr, ImageOp::Format eFormat, uchar use_flags)
 
 void ImageX::ResizeChannel ( int chan, int xr, int yr, ImageOp::Format fmt, uchar use_flags)
 {
+	// update use
+	if ( use_flags==0 ) 
+		use_flags = m_UseFlags;	
+	else				
+		m_UseFlags = use_flags;	
 
-	if ( mXres != xr || mYres != yr || mFmt != fmt ) {
+	// empty image
+	if (xr==0 && yr==0) {
+		SetFormat ( xr, yr, fmt );
+		m_Pix.SetUsage ( use_flags, GetDataType(fmt), xr, yr, 1);
+		m_Pix.mNum = 0;
+		return;
+	}
 
-		if ( use_flags==0 ) 
-			use_flags = m_UseFlags;		// use existing flags
-		else				
-			m_UseFlags = use_flags;		// write new flags
+	// size change
+	if ( mXres != xr || mYres != yr || mFmt != fmt ) {		
 
-		// Set new pixel format parameters		
-		uchar dt = GetDataType ( fmt );
 		SetFormat ( xr, yr, fmt );		
-		m_Pix.SetUsage (use_flags, dt, xr, yr, 1 );
+		m_Pix.SetUsage (use_flags, GetDataType ( fmt ), xr, yr, 1 );
 		
 		uint64_t sz = xr * yr * GetBytesPerPix();
 		m_Pix.Resize ( GetBytesPerPix(), sz, 0x0, use_flags );		
@@ -174,10 +176,11 @@ void ImageX::ChangeFormat ( ImageOp::Format fmt )
 	for (int y=0; y < mYres; y++) {
 		for (int x=0; x < mXres; x++) {
 			c = save.GetPixel (x, y);
-     		c *= scalar;
+     	c *= scalar;
 			SetPixel ( x, y, c );
 		}
 	}
+
 	if (mAutocommit) Commit();
 } 
 

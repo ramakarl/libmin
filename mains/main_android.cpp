@@ -88,14 +88,16 @@ extern "C"
       dbgprintf( "  nativeDestroyGL: Clear context. eglMakeCurrent.\n");
       eglMakeCurrent(win->_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 
-      if (win->_context != EGL_NO_CONTEXT) {
-        dbgprintf("  nativeDestroyGL: Destroy context. eglDestroyContext.\n");
-        eglDestroyContext(win->_display, win->_context);
-      }
       if (win->_surface != EGL_NO_SURFACE) {
         dbgprintf("  nativeDestroyGL: Destroy surface. eglDestroySurface.\n");
         eglDestroySurface(win->_display, win->_surface);
       }
+
+      if (win->_context != EGL_NO_CONTEXT) {
+        dbgprintf("  nativeDestroyGL: Destroy context. eglDestroyContext.\n");
+        eglDestroyContext(win->_display, win->_context);
+      }
+      
       dbgprintf("  nativeDestroyGL: Terminate. eglTerminate.\n");
       eglTerminate(win->_display);
 
@@ -126,7 +128,6 @@ extern "C"
         return false;
       }
 
-
       pApp->appInitGL();
 
       dbgprintf("appHandleArgs() - disabled\n");
@@ -139,19 +140,19 @@ extern "C"
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeSurfaceCreated ( JNIEnv* env, jclass cself, jobject surface, jobject self, int realX, int realY)
+    Java_com_quantasciences_qvis_MainActivity_nativeSurfaceCreated ( JNIEnv* env, jclass cself, jobject surface, jobject self, int realX, int realY)
     {
       ANativeWindow* window = ANativeWindow_fromSurface (env, surface);
       nativeRebuildEGL ( window, realX, realY );
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeSurfaceChanged (JNIEnv* env, jclass cself, jobject surface, jobject self)
+    Java_com_quantasciences_qvis_MainActivity_nativeSurfaceChanged (JNIEnv* env, jclass cself, jobject surface, jobject self)
     {
       glViewport ( 0, 0, pApp->m_winSz[0], pApp->m_winSz[1] );
     }
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeSurfaceDestroyed (JNIEnv* env, jclass cself, jobject surface, jobject self)
+    Java_com_quantasciences_qvis_MainActivity_nativeSurfaceDestroyed (JNIEnv* env, jclass cself, jobject surface, jobject self)
     { 
       nativeDestroyEGL();
       if (pApp->m_win->_awindow) {
@@ -160,7 +161,7 @@ extern "C"
       };
     }
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeOnPause ( jclass cself )
+    Java_com_quantasciences_qvis_MainActivity_nativeOnPause ( jclass cself )
     {
       nativeDestroyEGL();
       if (pApp->m_win->_awindow) {
@@ -169,11 +170,11 @@ extern "C"
       };
     }    
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeOnResume ( JNIEnv* env, jclass cself, jobject surf, jobject self )
+    Java_com_quantasciences_qvis_MainActivity_nativeOnResume ( JNIEnv* env, jclass cself, jobject surf, jobject self )
     {          
     }
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeStartup ( JNIEnv *env, jclass cself, jobject self, jstring internalPath )
+    Java_com_quantasciences_qvis_MainActivity_nativeStartup ( JNIEnv *env, jclass cself, jobject self, jstring internalPath )
     {
 
       // Create a new OSwindow container
@@ -206,13 +207,13 @@ extern "C"
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeRun ( JNIEnv *env, jclass cself)
+    Java_com_quantasciences_qvis_MainActivity_nativeRun ( JNIEnv *env, jclass cself)
     {
       pApp->appRun();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativePassEvent ( JNIEnv* env, jclass cself, jint type, jfloatArray vals )
+    Java_com_quantasciences_qvis_MainActivity_nativePassEvent ( JNIEnv* env, jclass cself, jint type, jfloatArray vals )
     {
         guiEvent g;
         //jsize len = env->GetArrayLength(vals);
@@ -230,7 +231,7 @@ extern "C"
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeLoadAssets ( JNIEnv* env, jclass cself, jobject assetManager, jstring sdpath )
+    Java_com_quantasciences_qvis_MainActivity_nativeLoadAssets ( JNIEnv* env, jclass cself, jobject assetManager, jstring sdpath )
     {
         //--- This function unpacks the .apk asset folder to a set of files on the Android device
         dbgprintf ( "Unpacking assets.\n");
@@ -266,17 +267,39 @@ extern "C"
     }
 
     JNIEXPORT void JNICALL
-    Java_com_qtvc_MainActivity_nativeCleanup(JNIEnv *env, jclass cself)
+    Java_com_quantasciences_qvis_MainActivity_nativeReshape (JNIEnv *env, jclass cself, jint w, jint h)
     {
-        dbgprintf ( "nativeCleanup\n");
+        dbgprintf(  "  appReshape\n");
+        pApp->appReshape ( w, h );
+    }
+    
+    JNIEXPORT void JNICALL
+    Java_com_quantasciences_qvis_MainActivity_nativeCloseWin (JNIEnv *env, jclass cself)
+    {
+        dbgprintf ( "nativeCloseWin\n");
 
-        // shutdown native stuff, also calls user shutdown()
-        dbgprintf(  "  appShutdown\n");
-        pApp->appShutdown ();
+        dbgprintf(  "  appStopWindow\n");
+        pApp->appStopWindow ();
 
         // destroy global references        
-        env->DeleteGlobalRef( pApp->m_win->_javaGlobalClass );
-        env->DeleteGlobalRef( pApp->m_win->_javaGlobalObject );
+        if (pApp->m_win->_javaGlobalClass) {
+          env->DeleteGlobalRef(pApp->m_win->_javaGlobalClass);
+          pApp->m_win->_javaGlobalClass = nullptr;
+        }
+        if (pApp->m_win->_javaGlobalObject) {
+          env->DeleteGlobalRef(pApp->m_win->_javaGlobalObject);
+          pApp->m_win->_javaGlobalObject = nullptr;
+        }
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_quantasciences_qvis_MainActivity_nativeShutdown (JNIEnv *env, jclass cself)
+    {
+        dbgprintf ( "nativeShutdown\n");
+
+        // full shutdown (close graphics, networking, etc)
+        dbgprintf(  "  appShutdown\n");
+        pApp->appShutdown ();
     }
 
 }
@@ -334,7 +357,10 @@ bool Application::appStartWindow (void* arg1, void* arg2, void* arg3, void* arg4
 
     // Activate
     if ( !activate(pApp->m_winSz[0], pApp->m_winSz[1]) ) { dbgprintf ( "ERROR: Activate failed.\n"); return false; }
+    
     m_active = true;                // yes, now active.
+    
+    checkGL ( "appStartWindow: activate");
 
     return true;
 }
@@ -343,9 +369,11 @@ bool Application::appCreateGL (const Application::ContextFlags *cflags, int& wid
 {  
     const EGLint attribs[] = {
             EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+            EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
             EGL_BLUE_SIZE, 8,
             EGL_GREEN_SIZE, 8,
-            EGL_RED_SIZE, 8,
+            EGL_RED_SIZE, 8,            
+            EGL_DEPTH_SIZE, 16,
             EGL_NONE
     };
     EGLint attributes[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
@@ -382,6 +410,13 @@ bool Application::appCreateGL (const Application::ContextFlags *cflags, int& wid
         dbgprintf("ERROR: eglGetConfigAttrib() returned error %d", eglGetError());
         return false;
     }
+    
+    dbgprintf("    Creating GL Context");
+    if (!(context = eglCreateContext(display, config, EGL_NO_CONTEXT, attributes ))) {
+        dbgprintf("ERROR: eglCreateContext() returned error %d", eglGetError());
+        return false;
+    }
+    checkGL ( "appCreateGL: eglCreateContext" );
 
     dbgprintf("    Creating GL Surface");
     ANativeWindow_setBuffersGeometry(m_win->_awindow, 0, 0, format);
@@ -390,21 +425,14 @@ bool Application::appCreateGL (const Application::ContextFlags *cflags, int& wid
         dbgprintf("ERROR: eglCreateWindowSurface() returned error %d", eglGetError());
         return false;
     }
-
-    dbgprintf("    Creating GL Context");
-
-    if (!(context = eglCreateContext(display, config, EGL_NO_CONTEXT, attributes ))) {
-        dbgprintf("ERROR: eglCreateContext() returned error %d", eglGetError());
-        return false;
-    }
+    checkGL ( "appCreateGL: eglCreateWindowSurface" );    
 
     dbgprintf("    Making Context Current");
     if (!eglMakeCurrent(display, surface, surface, context)) {
         dbgprintf("ERROR: eglMakeCurrent() returned error %d", eglGetError());
         return false;
     }
-
-    checkGL ( "GL Context ready." );
+    checkGL ( "appCreateGL: eglMakeCurrent" );
 
     /* if (!eglQuerySurface(display, surface, EGL_WIDTH, &m_win->_width) ||
         !eglQuerySurface(display, surface, EGL_HEIGHT, &m_win->_height)) {
@@ -428,6 +456,7 @@ bool Application::appCreateGL (const Application::ContextFlags *cflags, int& wid
 
     dbgprintf("    Set Viewport");
     glViewport(0, 0, m_win->_width, m_win->_height);
+    checkGL ( "appCreateGL: glViewport");
 
     // tell parent about new width & height of android device
     width = m_win->_width;
@@ -464,13 +493,17 @@ bool Application::appStopWindow ()
     return true;
 }
 
+// appShutdown
+// - Full shutdown of everything
 void Application::appShutdown ()
 {
-    // perform user shutdown() first
-    shutdown();
+  // destroy OpenGL surfaces (calls user deactivate)
+  appStopWindow();
 
-    // destroy OpenGL surfaces
-    appStopWindow();
+  // perform user shutdown() 
+  // eg. disonnect from network
+  shutdown();
+
 }
 
 void Application::appRun ()
@@ -649,6 +682,22 @@ void Application::appOpenKeyboard()
 void Application::appForegroundWindow ()
 {
 }
+
+void Application::appResizeWindow(int w, int h)
+{
+    // window change done by android automatically
+
+    appReshape ( w, h );
+}
+
+void Application::appReshape ( int w, int h )
+{
+    int prev_w = pApp->getWidth();
+    int prev_h = pApp->getHeight();
+    pApp->reshape ( prev_w, prev_h, w, h);    
+    pApp->setWinSz ( w, h );
+}
+
 void Application::appCloseKeyboard()
 {
     JNIEnv *env;

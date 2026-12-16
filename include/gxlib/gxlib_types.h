@@ -119,7 +119,7 @@
 
   class gxFont {         //-- Font definition    
   public:
-    gxFont() { name=""; filename=""; font_img=0x0; }
+    gxFont() { name=""; filename=""; font_img = 0x0; }
     std::string name;
     std::string filename;
 		int     ascent;       // glyph ascent hgt (pixels)

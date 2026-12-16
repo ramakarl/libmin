@@ -21,7 +21,7 @@
 
 	#pragma warning ( disable: 4005)
 
-  #define DEBUG_GL      false
+  #define DEBUG_GL      true
 
 	#ifdef _WIN32
     //--- WINDOWS
@@ -215,8 +215,8 @@
 
     // Basic OpenGL interface	        
     HELPAPI void initBasicGL(bool debug = DEBUG_GL);
-    HELPAPI void checkGL(const char* msg, bool debug = DEBUG_GL);
-    HELPAPI void checkGLContext(const char* msg, bool debug = DEBUG_GL);
+    HELPAPI bool checkGL(const char* msg, bool debug = DEBUG_GL);
+    HELPAPI bool checkGLContext(const char* msg, bool debug = DEBUG_GL);
     HELPAPI void clearGL();
     HELPAPI void createTexGL(int& glid, int w, int h, int clamp = 0x812D, int fmt = 0x8058, int typ = 0x1401, int filter = 0x2601);	// defaults: GL_CLAMP_TO_BORDER, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR
     HELPAPI void renderTexGL(int w, int h, int glid, char inv1 = 0);

@@ -419,17 +419,24 @@ void checkMem(xlong& total, xlong& used, xlong& app)
 
     #if defined(__ANDROID__)
     
-        void checkGL(const char* msg, bool debug)
+        bool checkGL(const char* msg, bool debug)
         {
-            GLenum errCode = 0;
-            errCode = glGetError();
-            if ( errCode != GL_NO_ERROR || debug ) {
-                const char* errString = glErrorString(errCode);
-                dbgprintf("GL: %s, code: %x (%s)\n", msg, errCode, errString );
-            }
+          bool ok = true;
+          GLenum err = glGetError();          
+          if (err==GL_NO_ERROR && !debug) return true;
+          dbgprintf ( "GL: %s %s\n", msg, (err==GL_NO_ERROR) ? "(OK)" : "(*** ERROR ***)");
+          while (err != GL_NO_ERROR) {
+            ok = false;
+            const char* errString = glErrorString(err);
+            dbgprintf( "  GL: err 0x%04X (%s)\n", err, errString ? errString : "unknown");
+            err = glGetError();
+          }
+          return ok;
         }
-        void checkGLContext(const char* msg, bool debug)
+
+        bool checkGLContext(const char* msg, bool debug)
         {
+            return true;
         }
 
     #elif defined(__linux__)
@@ -448,16 +455,21 @@ void checkMem(xlong& total, xlong& used, xlong& app)
 
     #elif defined(_WIN32)
 
-        void checkGL(const char* msg, bool debug)
+        bool checkGL(const char* msg, bool debug)
         {
-            GLenum errCode = 0;
-            errCode = glGetError();
-            if (errCode != GL_NO_ERROR || debug) {
-                const char* errString = glErrorString(errCode);
-                dbgprintf("GL: %s, code: %x (%s)\n", msg, errCode, errString);
-            }
+          bool ok = true;
+          GLenum err = glGetError();          
+          if (err==GL_NO_ERROR && !debug) return true;
+          dbgprintf ( "GL: %s %s\n", msg, (err==GL_NO_ERROR) ? "(OK)" : "(ERROR)");
+          while (err != GL_NO_ERROR) {
+            ok = false;
+            const char* errString = glErrorString(err);
+            dbgprintf( "  GL: err 0x%04X (%s)\n", err, errString ? errString : "unknown");
+            err = glGetError();
+          }
+          return ok;
         }
-        void checkGLContext(const char* msg, bool debug)
+        bool checkGLContext(const char* msg, bool debug)
         {
             if (debug) {
               HGLRC hctx = wglGetCurrentContext();
@@ -475,6 +487,7 @@ void checkMem(xlong& total, xlong& used, xlong& app)
               dbgprintf("GL: %s, WIN=%dx%d, HGLRC=%p HDC=%p, drawBUF=%d, drawFBO=%d, readFBO=%d\n", msg, rc.right - rc.left,
                           rc.bottom - rc.top, hctx, hdc, drawBUF, drawFBO, readFBO );
             }
+            return true;
         };
 
 

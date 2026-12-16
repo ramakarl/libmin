@@ -176,8 +176,7 @@
 		void FlipY ();
 		void CopyToAlpha ();
 
-		// GPU
-		void SetUsage ( uchar use_flags );		
+		// GPU		
 		void Commit (uchar use_flags = 0);
 		void Map();
 		void Unmap();

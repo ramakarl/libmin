@@ -353,8 +353,7 @@ int WINAPI WinMain(HINSTANCE hInstance,
 
             if (pApp->m_fullscreen) {
                 // Return from fullscreen
-                pApp->appRestore();
-                
+                pApp->appRestore();                
             }
             else {
                 // Post close message for proper shutdown
@@ -453,9 +452,8 @@ LRESULT CALLBACK WinProc (HWND m_hWnd,
     } break;
     case WM_SIZE: {
         int sw = LOWORD(lParam), sh = HIWORD(lParam);
-        if (sw > 0 && sh > 0) {
-            pApp->reshape (sw, sh);
-            pApp->setWinSz (sw, sh);            
+        if (sw > 0 && sh > 0) {         
+          pApp->appReshape ( sw, sh );
         }
     } break;
     case WM_SYSCOMMAND:
@@ -776,9 +774,17 @@ void Application::appResizeWindow(int w, int h)
     // NOTES:
     // SWP_NOSENDCHANGING - allows for window sizes larger than the desktop resolution    
 
-    SetWindowPos(m_win->_hWnd, 0, 0, 0, rect.right - rect.left, rect.bottom - rect.top, SWP_NOOWNERZORDER | SWP_NOZORDER | SWP_NOSENDCHANGING);   
+    SetWindowPos(m_win->_hWnd, 0, 0, 0, rect.right - rect.left, rect.bottom - rect.top, SWP_NOOWNERZORDER | SWP_NOZORDER | SWP_NOSENDCHANGING);
 }
 
+void Application::appReshape ( int w, int h )
+{
+    int prev_w = pApp->getWidth();
+    int prev_h = pApp->getHeight();
+    pApp->reshape ( prev_w, prev_h, w, h);    
+    pApp->setWinSz ( w, h );
+}
+ 
 void Application::appSetVSync(bool state)
 {
     appSwapInterval(state ? 1 : 0);
@@ -812,19 +818,21 @@ void Application::appSetFullscreen(bool fullscreen)
         GetMonitorInfo(MonitorFromWindow(m_win->_hWnd, MONITOR_DEFAULTTONEAREST), &monitor_info);
         RECT window_rect(monitor_info.rcMonitor);
 
-        SetWindowPos(m_win->_hWnd, NULL, window_rect.left, window_rect.top,
-            window_rect.right - window_rect.left, window_rect.bottom - window_rect.top,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        int w = window_rect.right - window_rect.left;
+        int h = window_rect.bottom - window_rect.top;
+
+        dbgprintf ( "appFullscreen::SetWindowPos (%d, %d)\n", w, h );
+        SetWindowPos (m_win->_hWnd, NULL, window_rect.left, window_rect.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
     else {
-        // Restore 
-        m_winSz[0] = m_winSz[2];
-        m_winSz[1] = m_winSz[3];
-
+        // Restore
         SetWindowLong(m_win->_hWnd, GWL_STYLE, style | WS_CAPTION | WS_THICKFRAME);
         SetWindowLong(m_win->_hWnd, GWL_EXSTYLE, style_ex | WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
 
-        SetWindowPos(m_win->_hWnd, NULL, 20, 20, m_winSz[0], m_winSz[1], SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        int w = m_winSz[2];
+        int h = m_winSz[3];
+        dbgprintf ( "appFullscreen::SetWindowPos (%d, %d)\n", w, h );
+        SetWindowPos(m_win->_hWnd, NULL, 20, 20, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 }
 
@@ -836,7 +844,8 @@ void Application::appMaximize()
 void Application::appRestore()
 {
     ShowWindow(m_win->_hWnd, SW_RESTORE);
-    appSetFullscreen(false);
+
+    appSetFullscreen (false);
 }
 
 void Application::appMinimize()

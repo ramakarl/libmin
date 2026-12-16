@@ -72,11 +72,16 @@ void DataPtr::Clear ()
 				mGrsc=0; mGpu = 0;
 			}
 		#endif
-      glDeleteTextures ( 1, (GLuint*) &mGLID );    // free GL texture
-
+      if (mGLID != -1 ) {
+        glDeleteTextures ( 1, (GLuint*) &mGLID );    // free GL texture
+        checkGL ("glDeleteTextures (DataPtr::Clear)", false);
+      }
     }
     if ( mUseFlags & DT_GLVBO ) {
-      glDeleteBuffers ( 1, (GLuint*) &mGLID );    // free GL buffer
+      if (mGLID != -1 ) {
+        glDeleteBuffers ( 1, (GLuint*) &mGLID );    // free GL buffer
+        checkGL ("glDeleteBuffers (DataPtr::Clear)", false);
+      }
     }
     #ifdef BUILD_CUDA
       if ( mUseFlags & DT_CUMEM ) {      // release cuda-gl interop
@@ -116,11 +121,12 @@ void DataPtr::SetUsage (uchar flags )
 //
 void DataPtr::UpdateUsage ( uchar flags )
 {
-  mUseFlags |= flags;              // append usage, e.g. GPU
-  SetUsage (mUseFlags, mUseType, mUseRX, mUseRY, mUseRZ );
-  Append ( mStride, 0, mCpu, mUseFlags );    // reallocate on new usage
+  mUseFlags |= flags;                       // append usage, e.g. GPU
+
+  Append ( mStride, 0, mCpu, mUseFlags );   // reallocate on new usage
+
   mNum = mMax;
-  Commit ();                  // commit to new usage
+  Commit ();                                // commit to new usage
 }
 
 void DataPtr::ResizeCPU ( uint64_t newsz )
@@ -183,10 +189,22 @@ int DataPtr::Append ( int stride, uint64_t added_sz, char* dat, uchar dest_flags
   #ifdef BUILD_OPENGL
     // OpenGL Texture
     if ( dest_flags & DT_GLTEX ) {              
-      checkGL ( "start create DT_GLTEX" );
-      if ( mGLID==-1 ) glGenTextures( 1, (GLuint*) &mGLID );
-      checkGL ( "glGenTextures (DataPtr::Append)" );
+
+      // check for errors first
+      if ( !checkGL( "Start of DataPtr::Append.", false) ) {
+        dbgprintf( "Traceback from here.\n");
+      }
+
+      if ( mGLID==-1 ) { 
+        glGenTextures( 1, (GLuint*) &mGLID );
+        checkGL ( "glGenTextures (DataPtr::Append)", false );
+        // dbgprintf ( "New GLID: %d\n", mGLID );
+      } else {
+        // dbgprintf ( "Reuse GLID: %d\n", mGLID );
+      }
       glBindTexture ( GL_TEXTURE_2D, mGLID );
+      
+
       glPixelStorei ( GL_PACK_ALIGNMENT, 1 );
       glPixelStorei ( GL_UNPACK_ALIGNMENT, 1 );     // must be 1 for DT_UCHAR3
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
@@ -197,16 +215,16 @@ int DataPtr::Append ( int stride, uint64_t added_sz, char* dat, uchar dest_flags
 
       if (mUseRX==0 || mUseRY==0) dbgprintf("***ERROR*** DataPtr::Append. UseRX/RY is 0. Set usage.\n");
 
-      checkGL ( "glBindTexture (DataPtr::Append)" );
+      checkGL ( "glBindTexture (DataPtr::Append)", false );
       switch (mUseType) {
-      case DT_UCHAR:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R8,    mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_BYTE, src );  break;
-      case DT_UCHAR3:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB8,  mUseRX, mUseRY, 0, GL_RGB,  GL_UNSIGNED_BYTE, src );  break; // <-- NOTE: GL_RGBA8 (4 chan) as GL_RGB8 (3 chan) not supported by CUDA interop
-      case DT_USHORT3:  glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB16I,mUseRX, mUseRY, 0, GL_RGB,	GL_UNSIGNED_SHORT,src );  break;
-      case DT_UCHAR4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA8, mUseRX, mUseRY, 0, GL_RGBA,  GL_UNSIGNED_BYTE, src );  break;
-      case DT_USHORT:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,  mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_SHORT,src );  break;
-      case DT_INT:      glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,  mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_INT,  src );  break;
-      case DT_FLOAT:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,  mUseRX, mUseRY, 0, GL_RED,  GL_FLOAT, src);        break;
-      case DT_FLOAT4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA32F,mUseRX, mUseRY, 0, GL_RGBA,  GL_FLOAT, src);        break;
+      case DT_UCHAR:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R8,     mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_BYTE, src );  break;
+      case DT_UCHAR3:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB8,   mUseRX, mUseRY, 0, GL_RGB,  GL_UNSIGNED_BYTE, src );  break; // <-- NOTE: GL_RGBA8 (4 chan) as GL_RGB8 (3 chan) not supported by CUDA interop
+      case DT_USHORT3:  glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB16I, mUseRX, mUseRY, 0, GL_RGB,	GL_UNSIGNED_SHORT,src );  break;
+      case DT_UCHAR4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA8,  mUseRX, mUseRY, 0, GL_RGBA, GL_UNSIGNED_BYTE, src );  break;
+      case DT_USHORT:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_R16F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_SHORT,src );  break;
+      case DT_INT:      glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_INT,  src );  break;
+      case DT_FLOAT:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,   mUseRX, mUseRY, 0, GL_RED,  GL_FLOAT,         src);   break;
+      case DT_FLOAT4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA32F,mUseRX, mUseRY, 0, GL_RGBA, GL_FLOAT,         src);   break;
       };
 
       gDataptrErr = (int) glGetError();
@@ -216,7 +234,7 @@ int DataPtr::Append ( int stride, uint64_t added_sz, char* dat, uchar dest_flags
         return 0;
       }
 
-      checkGL ( "glTexImage2D (DataPtr::Append)" );
+      checkGL ( "glTexImage2D (DataPtr::Append)", false );
 
       // CUDA-GL interop with GL texture. (provides mGpu pointer w/o cuMemAlloc)
       #ifdef BUILD_CUDA
@@ -335,18 +353,22 @@ void DataPtr::Commit ()
   if ( sz==0 ) return;  
   
   #ifdef BUILD_OPENGL
-    if ( mUseFlags & DT_GLTEX ) {            // CPU -> OpenGL Texture
-      glBindTexture ( GL_TEXTURE_2D, mGLID );
+    if ( mUseFlags & DT_GLTEX && mGLID >= 0 ) {            // CPU -> OpenGL Texture
+      glBindTexture ( GL_TEXTURE_2D, mGLID );      
+
+      char* src = mCpu;
       switch (mUseType) {
-      case DT_UCHAR:  glTexImage2D ( GL_TEXTURE_2D, 0, GL_R8,    mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_BYTE, mCpu );  break;
-      case DT_USHORT: glTexImage2D ( GL_TEXTURE_2D, 0, GL_R16F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_SHORT,mCpu );  break;
-      case DT_INT:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_INT,  mCpu );  break;
-      case DT_UCHAR3: glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA8,  mUseRX, mUseRY, 0, GL_RGB,  GL_UNSIGNED_BYTE, mCpu );  break;
-	    case DT_USHORT3:glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB16I,	mUseRX, mUseRY, 0, GL_RGB,	GL_UNSIGNED_SHORT, mCpu );	break;
-      case DT_UCHAR4: glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA8,  mUseRX, mUseRY, 0, GL_RGBA,  GL_UNSIGNED_BYTE, mCpu );  break;
-      case DT_FLOAT:  glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,  mUseRX, mUseRY, 0, GL_RED,  GL_FLOAT, mCpu);      break;
-      case DT_FLOAT4: glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA32F, mUseRX, mUseRY, 0, GL_RGBA,  GL_FLOAT, mCpu);    break;
+      case DT_UCHAR:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R8,     mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_BYTE, src );  break;
+      case DT_UCHAR3:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB8,   mUseRX, mUseRY, 0, GL_RGB,  GL_UNSIGNED_BYTE, src );  break; // <-- NOTE: GL_RGBA8 (4 chan) as GL_RGB8 (3 chan) not supported by CUDA interop
+      case DT_USHORT3:  glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGB16I, mUseRX, mUseRY, 0, GL_RGB,	GL_UNSIGNED_SHORT,src );  break;
+      case DT_UCHAR4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA8,  mUseRX, mUseRY, 0, GL_RGBA, GL_UNSIGNED_BYTE, src );  break;
+      case DT_USHORT:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_R16F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_SHORT,src );  break;
+      case DT_INT:      glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,   mUseRX, mUseRY, 0, GL_RED,  GL_UNSIGNED_INT,  src );  break;
+      case DT_FLOAT:    glTexImage2D ( GL_TEXTURE_2D, 0, GL_R32F,   mUseRX, mUseRY, 0, GL_RED,  GL_FLOAT,         src);   break;
+      case DT_FLOAT4:   glTexImage2D ( GL_TEXTURE_2D, 0, GL_RGBA32F,mUseRX, mUseRY, 0, GL_RGBA, GL_FLOAT,         src);   break;
       };
+
+      checkGL ("glTexImage2D (DataPtr::Commit)", false);
 	  #ifdef BUILD_CUDA
         if (mUseFlags & DT_CUINTEROP) {
           // CUDA-GL Interop
@@ -357,10 +379,11 @@ void DataPtr::Commit ()
         }
 	  #endif
     }
-    if ( mUseFlags & DT_GLVBO ) {            // CPU -> OpenGL VBO
-      // OpenGL VBO
+    if ( mUseFlags & DT_GLVBO && mGLID >= 0) {            // CPU -> OpenGL VBO
+      // OpenGL VBO      
       glBindBuffer ( GL_ARRAY_BUFFER, mGLID );
       glBufferData ( GL_ARRAY_BUFFER, sz, mCpu, GL_STATIC_DRAW );
+      checkGL ("glBufferData (DataPtr::Commit)", false);      
       #ifdef BUILD_CUDA
         if (mUseFlags & DT_CUINTEROP) {
           // CUDA-GL Interop
@@ -387,7 +410,7 @@ void DataPtr::Retrieve ()
   }
 
   #ifdef BUILD_OPENGL
-    if ( mUseFlags & DT_GLTEX ) {      // OpenGL Texture -> CPU
+    if ( mUseFlags & DT_GLTEX && mGLID >= 0 ) {      // OpenGL Texture -> CPU
 
       int w, h;
       glBindTexture(GL_TEXTURE_2D, mGLID );

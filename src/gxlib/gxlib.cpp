@@ -42,7 +42,10 @@ bool glib::init2D ( std::string fontName, bool debug )
 	// create shaders 
 	// (must have GL context at this point)
 	gx.createShader2D( debug );
+	checkGL ("gx:init2D: createShader2D" );
+
 	gx.createShader3D( debug );
+	checkGL ("gx:init2D: createShader3D" );
 
 	// sin/cos tables 
 	for (int a=0; a <= 36000; a++) {
@@ -52,29 +55,33 @@ bool glib::init2D ( std::string fontName, bool debug )
 
 	// generate VAO
 	#ifdef BUILD_OPENGL
+		if (gx.mVAO != -1) glDeleteVertexArrays( 1, (GLuint*) &gx.mVAO ); 
 		glGenVertexArrays ( 1, (GLuint*) &gx.mVAO );
 		glBindVertexArray ( gx.mVAO );	
 
-		// create white texture
-		GLuint tex;
-		glGenTextures(1, &tex);
-		glBindTexture ( GL_TEXTURE_2D, tex );
+		// create white texture		
+		if (gx.m_white_tex != -1) glDeleteTextures( 1, (GLuint*) &gx.m_white_tex );
+		glGenTextures(1, (GLuint*) &gx.m_white_tex );
+
+		glBindTexture ( GL_TEXTURE_2D, (GLuint) gx.m_white_tex );
 		unsigned char whitePixel[4] = {255,255,255,255};
 		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, whitePixel );
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-		gx.m_white_tex = tex;		
+		checkGL ("gx::init2D: white texture" );
 
 	#endif
-  
+
 	// load font image
 	if (!setTextFont ( fontName )) {
 		printf ("ERROR: Unable to load default font. Aborting.\n");
 		exit(-7);
-		return false;
+		return false;	
 	}
+
+	checkGL ("gx::init2D: Ready." );
 
   return true;
 }
@@ -1129,12 +1136,12 @@ void glib::selfEndDraw3D ()
 void glib::drawAll ()
 {
 	#ifdef BUILD_OPENGL
-		checkGL ( "drawAll start");
+		checkGL ( "drawAll start", false );
 	
 		// draw each set
 		gx.drawSets();
 
-		checkGL ( "drawAll end");
+		checkGL ( "drawAll end", false);
 
 		// restart sets
 		gx.m_curr_set = 0;
@@ -1150,7 +1157,8 @@ gxLib::gxLib ()
 		mVS[S3D] = 0; mFS[S3D] = 0;
 		mSH[S2D] = 0;
 		mSH[S3D] = 0;
-		mVAO = 0;
+
+		mVAO = -1;
 
     int start_sz = 256;
 
@@ -1389,7 +1397,6 @@ void gxLib::createShader2D (bool debug)
 			"}\n"
 		;
 		
-
 		glShaderSource(mFS[S2D], 1, &fss, 0);
 		glCompileShader(mFS[S2D]);
 		glGetShaderInfoLog ( mFS[S2D], 16384, (GLsizei*) &len, buf );
@@ -1654,6 +1661,17 @@ bool glib::setTextFont ( std::string fontName )
 	return true;	
 }
 
+void gxLib::reload ()
+{	
+	// reload after context lost 
+
+
+	// reload fonts
+	for (auto it = m_fonts.begin(); it != m_fonts.end(); it++) {
+		loadFont ( &it->second, it->first );		
+	}
+}
+
 bool gxLib::getFont ( std::string fontName, gxFont*& font )
 {	
 	auto it = m_fonts.find( fontName );
@@ -1687,7 +1705,7 @@ bool gxLib::loadFont ( gxFont* font, std::string fontName )
 		Pix  pix;
 		Norm norm;
 	};
-	struct FileHeader {
+	struct GlyphFile {
 		int texwidth, texheight;
 		struct Pix {
 			int ascent;
@@ -1717,6 +1735,10 @@ bool gxLib::loadFont ( gxFont* font, std::string fontName )
 	
 	// load TGA file
   #ifdef BUILD_IMAGE
+		if (font->font_img != 0x0 ) {
+			delete font->font_img;
+			font->font_img = 0;
+		}
 		font->font_img = new ImageX;
 	  if (!font->font_img->Load (fpath) ) {
 		  dbgprintf( "ERROR: Must build with TGA support for fonts.\n" );
@@ -1729,8 +1751,13 @@ bool gxLib::loadFont ( gxFont* font, std::string fontName )
   #endif
 
 	// change extension from .tga to .bin
-	int l = (int) fpath.length();
-	fpath[l-3] = 'b';	fpath[l-2] = 'i'; fpath[l-1] = 'n';	fpath[l-0] = '\0';
+	size_t pos = fpath.find( ".tga" );
+	if (pos == std::string::npos) {
+		dbgprintf("ERROR: Improper path to tga: %s\n", fpath.c_str() );
+		return false;
+	}
+	fpath.replace (pos, fpath.length(), ".bin" );
+
 	FILE *fd = fopen( fpath.c_str(), "rb" );
 	if ( !fd ) {
 		dbgprintf("ERROR: Cannot find font glyphs: %s.bin\n", fpath.c_str() );
@@ -1738,37 +1765,43 @@ bool gxLib::loadFont ( gxFont* font, std::string fontName )
 	}	
 
 	// read entire .bin file (Tristan's format)
-	FileHeader glyphInfos;
-	int r = (int) fread ( &glyphInfos, 1, sizeof(FileHeader), fd);
+	GlyphFile glyphFile;
+	int r = (int) fread ( &glyphFile, 1, sizeof(GlyphFile), fd);
 	fclose(fd);
 
 	// fix glyph offsets (make all positive)
 	float ymin = 10000000, ymax = 0;
 	for (int c=0; c < 256; c++ ) {
-		GlyphInfo& gly = glyphInfos.glyphs[c];
+		GlyphInfo& gly = glyphFile.glyphs[c];
 		if ( gly.pix.offY < ymin) ymin = gly.pix.offY;		
 	}
 	for (int c=0; c < 256; c++ ) {
-		GlyphInfo& gly = glyphInfos.glyphs[c];
+		GlyphInfo& gly = glyphFile.glyphs[c];
 		gly.pix.offY -= ymin;
 	}		
 	
 	// put into GX Font structure
-	font->ascent = glyphInfos.pix.ascent;
-	font->descent = glyphInfos.pix.descent;
-	font->linegap = glyphInfos.pix.linegap;
+	font->ascent = glyphFile.pix.ascent;
+	font->descent = glyphFile.pix.descent;
+	font->linegap = glyphFile.pix.linegap;
 	for (int c=0; c < 256; c++) {		
-		font->glyphs[c].width = glyphInfos.glyphs[c].pix.width;
-		font->glyphs[c].height = glyphInfos.glyphs[c].pix.height;
-		font->glyphs[c].advance = glyphInfos.glyphs[c].pix.advance;
-		font->glyphs[c].offX = glyphInfos.glyphs[c].pix.offX;
-		font->glyphs[c].offY = glyphInfos.glyphs[c].pix.offY;
-		font->glyphs[c].u = glyphInfos.glyphs[c].norm.u;
-		font->glyphs[c].du = glyphInfos.glyphs[c].norm.width;
+		font->glyphs[c].width = glyphFile.glyphs[c].pix.width;
+		font->glyphs[c].height = glyphFile.glyphs[c].pix.height;
+		font->glyphs[c].advance = glyphFile.glyphs[c].pix.advance;
+		font->glyphs[c].offX = glyphFile.glyphs[c].pix.offX;
+		font->glyphs[c].offY = glyphFile.glyphs[c].pix.offY;
+		font->glyphs[c].u = glyphFile.glyphs[c].norm.u;
+		font->glyphs[c].du = glyphFile.glyphs[c].norm.width;
 
-		font->glyphs[c].v = 1 - glyphInfos.glyphs[c].norm.v;			// NOTE: Fonts are rendered from bottom up in .tga by bakeFonts.exe		
-		font->glyphs[c].dv = - glyphInfos.glyphs[c].norm.height;
+		font->glyphs[c].v = 1 - glyphFile.glyphs[c].norm.v;			// NOTE: Fonts are rendered from bottom up in .tga by bakeFonts.exe
+		font->glyphs[c].dv = - glyphFile.glyphs[c].norm.height;
 	}
+
+	//-- debugging
+	dbgprintf ( "FONT: %s\n", font->filename.c_str() );
+	dbgprintf ( "  Glyphs asc, desc, linegap: %d, %d, %d\n", font->ascent, font->descent, font->linegap );
+	dbgprintf ( "  Res:  %d x %d\n", font->font_img->GetWidth(), font->font_img->GetHeight() );
+	dbgprintf ( "  GLID: %d\n", font->font_img->getGLID() );
 
 	return true;
 }
@@ -1852,13 +1885,13 @@ void gxLib::drawSet ( int g )
 		// bind shader	
 		glUseProgram ( mSH[ sh ] );	
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet use program");
+			checkGL ( "drawSet use program", false);
 		#endif
 	
 		// bind vao
 		glBindVertexArray (gx.mVAO);
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet bind vao");
+			checkGL ( "drawSet bind vao", false);
 		#endif
 
 		// opengl enable prep	
@@ -1868,7 +1901,7 @@ void gxLib::drawSet ( int g )
 			glDepthFunc ( GL_LEQUAL );
 			glDepthMask ( GL_TRUE );
 			#ifdef EXTRA_CHECKS
-				checkGL ( "drawSet enable depth");
+				checkGL ( "drawSet enable depth", false);
 			#endif
 		} else {
 			// 2D setup
@@ -1877,19 +1910,19 @@ void gxLib::drawSet ( int g )
 			glDepthFunc ( GL_LEQUAL );
 			glClearDepthf ( 1.0 );
 			#ifdef EXTRA_CHECKS
-				checkGL ( "drawSet disable depth");
+				checkGL ( "drawSet disable depth", false);
 			#endif
 		}
 		glEnable ( GL_BLEND );		
 		glBlendFunc ( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet enable blend");
+			checkGL ( "drawSet enable blend", false);
 		#endif
 
 		// create & update vbo
 		updateVBO ( s );
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet update vbo");
+			checkGL ( "drawSet update vbo", false);
 		#endif
 	
 		// update view matrices
@@ -1897,7 +1930,7 @@ void gxLib::drawSet ( int g )
 		glUniformMatrix4fv ( mPARAM[sh][SP_MODEL], 1, GL_FALSE, s->model_mtx );
 		glUniformMatrix4fv ( mPARAM[sh][SP_VIEW],  1, GL_FALSE, s->view_mtx );
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet matrices");
+			checkGL ( "drawSet matrices", false);
 		#endif
 
 		if (sh==S3D) {
@@ -1907,7 +1940,7 @@ void gxLib::drawSet ( int g )
 			glUniform3f ( gx.mPARAM[sh][SP_SPECCLR], s->specclr.x, s->specclr.y, s->specclr.z );
 			glUniform1f ( gx.mPARAM[sh][SP_SPECPOW], s->specpow );			
 			#ifdef EXTRA_CHECKS
-				checkGL ( "drawSet material");
+				checkGL ( "drawSet material", false);
 			#endif
 
     		// update camera
@@ -1917,7 +1950,7 @@ void gxLib::drawSet ( int g )
 			glUniform3f ( gx.mPARAM[sh][SP_LIGHTPOS], s->lightpos.x, s->lightpos.y, s->lightpos.z );		
 			glUniform3f ( gx.mPARAM[sh][SP_LIGHTCLR], s->lightclr.x, s->lightclr.y, s->lightclr.z );
 			#ifdef EXTRA_CHECKS
-				checkGL ( "drawSet light");
+				checkGL ( "drawSet light", false);
 			#endif
 
 			// update envmap		
@@ -1933,13 +1966,13 @@ void gxLib::drawSet ( int g )
 		if (sh==S3D) 
 			glEnableVertexAttribArray(slotNorm);	
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet enable slots");
+			checkGL ( "drawSet enable slots", false);
 		#endif	
 
 		// bind vbo
 		glBindBuffer ( GL_ARRAY_BUFFER, s->vbo );	
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet bind vbo");
+			checkGL ( "drawSet bind vbo", false);
 		#endif
 
 		// bind texture slot	
@@ -1947,7 +1980,7 @@ void gxLib::drawSet ( int g )
 		glUniform1i ( mPARAM[sh][SP_TEX], 0 );
 		glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, 0 );	
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet active tex");
+			checkGL ( "drawSet active tex", false);
 		#endif
 	#endif
 
@@ -1978,25 +2011,25 @@ void gxLib::drawSet ( int g )
 
 				// point to section of vbo				
 				glVertexAttribPointer( slotPos, 3, GL_FLOAT, GL_FALSE, sizeof(gxVert3D), (void*) (pos + 0) );
-				checkGL ( "drawSet(3D): glVertAttrPtr pos 3d");
+				checkGL ( "drawSet(3D): glVertAttrPtr pos 3d", false);
 				glVertexAttribIPointer(slotClr, 1, GL_UNSIGNED_INT,    sizeof(gxVert3D), (void*) (pos + 12) );
-				checkGL ( "drawSet(3D): glVertAttrPtr clr 3d");
+				checkGL ( "drawSet(3D): glVertAttrPtr clr 3d", false);
 				glVertexAttribPointer( slotUVs, 2, GL_FLOAT, GL_FALSE, sizeof(gxVert3D), (void*) (pos + 16) );
-				checkGL ( "drawSet(3D): glVertAttrPtr uv 3d");
+				checkGL ( "drawSet(3D): glVertAttrPtr uv 3d", false);
 				glVertexAttribPointer( slotNorm,3, GL_FLOAT, GL_FALSE, sizeof(gxVert3D), (void*) (pos + 24) );
-				checkGL ( "drawSet(3D): glVertAttrPtr norm 3d");
+				checkGL ( "drawSet(3D): glVertAttrPtr norm 3d", false);
 
 				// bind image
         imgGL = (p->typ=='x') ? m_white_tex : (p->typ=='i') ? p->img_id : 0;
 				glBindTexture ( GL_TEXTURE_2D, imgGL );     
-        checkGL ( "drawSet(3D): glBindTexture");
+        checkGL ( "drawSet(3D): glBindTexture", false);
 		
 				// render elements	
 				switch (p->prim) {
 				case PRIM_LINES:	glDrawArrays(GL_LINES, 0, cnt);				break;
 				case PRIM_TRI:		glDrawArrays(GL_TRIANGLE_STRIP, 0, cnt);	break;
 				};
-        checkGL ( "drawSet(3D): glDrawArrays ");
+        checkGL ( "drawSet(3D): glDrawArrays ", false);
 			#endif
 
 			s->calls++;		
@@ -2023,23 +2056,23 @@ void gxLib::drawSet ( int g )
 
 				// point to section of vbo
 				glVertexAttribPointer( slotPos, 3, GL_FLOAT, GL_FALSE, sizeof(gxVert), (void*) (pos + 0) );
-				checkGL ( "drawSet(2D): glVertAttrPtr pos 2d");
+				checkGL ( "drawSet(2D): glVertAttrPtr pos 2d", false);
 				glVertexAttribIPointer(slotClr, 1, GL_UNSIGNED_INT,    sizeof(gxVert), (void*) (pos + 12) );
-				checkGL ( "drawSet(2D): glVertAttrPtr clr 2d");
+				checkGL ( "drawSet(2D): glVertAttrPtr clr 2d", false);
 				glVertexAttribPointer( slotUVs, 2, GL_FLOAT, GL_FALSE, sizeof(gxVert), (void*) (pos + 16) );
-				checkGL ( "drawSet(2D): glVertAttrPtr uv 2d");
+				checkGL ( "drawSet(2D): glVertAttrPtr uv 2d", false);
 			
 				// bind image
 				imgGL = (p->typ=='x') ? m_white_tex : (p->typ=='i') ? p->img_id : 0;			
 				glBindTexture ( GL_TEXTURE_2D, imgGL );
-        checkGL ( "drawSet(2D): glBindTexture 2D");
+        checkGL ( "drawSet(2D): glBindTexture 2D", false);
 
         // render elements	
         switch (p->prim) {
         case PRIM_LINES:	glDrawArrays(GL_LINES, 0, cnt);				break;
         case PRIM_TRI:		glDrawArrays(GL_TRIANGLE_STRIP, 0, cnt);	break;
         };
-        checkGL ( "drawSet(2D): glVertAttrPtr uv 2d");
+        checkGL ( "drawSet(2D): glVertAttrPtr uv 2d", false);
       #endif
 		
 			//dbgprintf ( "%c", (pt==PRIM_TRI) ? '/' : '-' );
@@ -2051,12 +2084,12 @@ void gxLib::drawSet ( int g )
 		}
 	}
 	#ifdef BUILD_OPENGL		
-		checkGL ( "drawSet stream");		
+		checkGL ( "drawSet stream", false);		
 
 		// stop using shader		
 		glUseProgram ( 0 );		
 		#ifdef EXTRA_CHECKS
-			checkGL ( "drawSet stop shader");		
+			checkGL ( "drawSet stop shader", false);		
 		#endif
 	#endif
 
@@ -2102,7 +2135,7 @@ void gxLib::updateVBO ( gxSet* s )
 			glBufferSubData ( GL_ARRAY_BUFFER, 0, s->size, s->geom );
 		}
 		#ifdef EXTRA_CHECKS
-			checkGL ( "gxLib updateVBO" );		
+			checkGL ( "gxLib updateVBO", false);
 		#endif
 	#endif
 }

@@ -91,7 +91,7 @@
     virtual bool activate(int w, int h) { return true; }
 		virtual bool deactivate() { return true; }
 		virtual void shutdown() {}
-		virtual void reshape(int w, int h) { }
+		virtual void reshape(int prev_w, int prev_h, int w, int h)	{ }
 		virtual void on_arg(int i, std::string arg, std::string val ) {}
 		virtual void mouse( AppEnum button, AppEnum action, int mods, int x, int y) {}
 		virtual void motion( AppEnum button, int x, int y, int dx, int dy) {}
@@ -135,6 +135,7 @@
 		void appSwapBuffers();
 		void appPostRedisplay(int n=1) { m_renderCnt=n; }
 		void appResizeWindow ( int w, int h );
+		void appReshape ( int w, int h );
 		void appForegroundWindow();
 		void appMaximize();
 		void appMinimize();
@@ -151,7 +152,7 @@
 		void appSetKeyPress ( int key, bool state );
 		void appOpenKeyboard ();
 		void appCloseKeyboard ();
-        void appOpenBrowser ( std::string app, std::string query );
+    void appOpenBrowser ( std::string app, std::string query );
 
 		// Set functions		
 		void appSetTitle(const char* title);
