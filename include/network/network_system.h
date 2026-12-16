@@ -177,6 +177,7 @@ public:
 	double get_time_elapsed ( );
 	
 	// Accessors
+	std::string getStateStr ( int s );
 	TimeX		getSysTime ( )				{ return TimeX::GetSystemNSec ( ); }
 	str			getHostName ( )				{ return m_hostName; }
 	netIP		getHostIP()						{ return m_hostIp; }

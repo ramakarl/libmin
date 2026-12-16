@@ -1914,7 +1914,7 @@ int NetworkSystem::netDeleteSocket ( int sock_i, int force )
 } else { 
 
 		// terminate socket
-		NPRINTF(VERBOSE_HS, "Terminating socket: %d", sock_i);
+		NPRINTF(VERBOSE_HS, "Terminating socket: %d  (state: %s --> TERMINATED)", sock_i, getStateStr(s.state).c_str() );
 		CXSocketClose ( s.socket );
 		s.state = STATE_TERMINATED;
 		// remove sockets at end of list
@@ -1928,13 +1928,15 @@ int NetworkSystem::netDeleteSocket ( int sock_i, int force )
 	}
 	
 	// Inform app of socket removal
-	if ( wasConnected ) {
+	if ( wasConnected ) {		
 		if ( m_hostType == 's' ) {
+			NPRINTF(VERBOSE_HS, "Sending cFIN (%d)", sock_i );
 			Event se (120, 'app ', 'cFIN', 0, m_eventPool );
 			se.attachInt ( sock_i );
 			se.startRead ( );
 			(*m_userEventCallback) (se, this); // Send to application
 		} else {
+			NPRINTF(VERBOSE_HS, "Sending sFIN (%d)", sock_i );
 			Event ce (120, 'app ', 'sFIN', 0, m_eventPool );
 			ce.attachInt ( sock_i );
 			ce.startRead ( );
@@ -2477,6 +2479,19 @@ str NetworkSystem::netPrintAddr ( NetAddr adr )
 	return buf;
 }
 
+std::string NetworkSystem::getStateStr ( int s )
+{
+	std::string stat = "UNKNOWN";
+	switch ( s ) {
+	case STATE_NONE:			stat = "off      ";	break;
+	case STATE_START:			stat = "start    "; break;
+	case STATE_HANDSHAKE:	stat = "handshake"; break;
+	case STATE_CONNECTED:	stat = "connected"; break;
+	case STATE_TERMINATED:stat = "TERMINATD"; break;
+	};
+	return stat;
+}
+
 void NetworkSystem::netList ( bool verbose )
 {
 	TRACE_ENTER ( (__func__) );
@@ -2491,14 +2506,9 @@ void NetworkSystem::netList ( bool verbose )
 			NetSock& s = m_socks[n];
 			side = (s.side == NET_CLI ) ? "cli" : "srv";
 			mode = (s.mode==NET_UDP) ? "udp" : (s.security & NET_SECURITY_OPENSSL ? "ssl" : "tcp");
-			stat = "";
-			switch ( s.state ) {
-			case STATE_NONE:			stat = "off      ";	break;
-			case STATE_START:			stat = "start    "; break;
-			case STATE_HANDSHAKE:	stat = "handshake"; break;
-			case STATE_CONNECTED:	stat = "connected"; break;
-			case STATE_TERMINATED:stat = "TERMINATD"; break;
-			};
+			
+			stat = getStateStr ( s.state );
+
 			src = netPrintAddr ( s.src );
 			dst = netPrintAddr ( s.dest );			
 			udp = (s.udp_dest.sock==0) ? "" : "udp:" + std::to_string ( s.udp_dest.port );
